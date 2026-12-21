@@ -53,13 +53,8 @@ export function failureReason(err: unknown): string {
   return "error";
 }
 
-/** Failures worth retrying on the other provider. Bad requests are not. */
-function shouldFallBack(reason: string): boolean {
-  return reason === "rate_limited_429" || reason === "timeout" || reason.startsWith("upstream_") || reason === "invalid_json" || reason === "error";
-}
-
 /**
- * Gemini first; on 429, timeout, 5xx or unusable JSON, Groq.
+ * Gemini first; on any failure (429, timeout, 5xx, 404, unusable JSON), Groq.
  * Throws NoLlmConfiguredError / LlmUnavailableError so the caller can
  * degrade to the deterministic extractive answerer.
  */
@@ -79,7 +74,16 @@ export const generateStructured: StructuredGenerator = async <T,>(req: Structure
     attempts.push({
       provider: "gemini",
       model: e.GEMINI_MODEL,
-      run: () => generateText({ ...common, model: google(e.GEMINI_MODEL), maxRetries: 0, abortSignal: AbortSignal.timeout(e.LLM_TIMEOUT_MS) }),
+      run: () =>
+        generateText({
+          ...common,
+          model: google(e.GEMINI_MODEL),
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(e.LLM_TIMEOUT_MS),
+          providerOptions: /^gemini-[3-9]/.test(e.GEMINI_MODEL)
+            ? { google: { thinkingConfig: { thinkingLevel: e.GEMINI_THINKING_LEVEL } } }
+            : undefined,
+        }),
     });
   }
   if (e.GROQ_API_KEY) {
@@ -107,9 +111,8 @@ export const generateStructured: StructuredGenerator = async <T,>(req: Structure
         fallbackReason: reasons.length ? `${reasons[0]}` : undefined,
       };
     } catch (err) {
-      const reason = failureReason(err);
-      reasons.push(`${attempt.provider}:${reason}`);
-      if (!shouldFallBack(reason)) break;
+      // Any primary failure (429, timeout, 5xx, retired model 404, bad JSON) tries the next provider.
+      reasons.push(`${attempt.provider}:${failureReason(err)}`);
     }
   }
   throw new LlmUnavailableError(reasons);
