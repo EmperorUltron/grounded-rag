@@ -12,7 +12,7 @@ import { SQL_ACCESS_PREDICATE, type ChatRequest } from "./domain";
 import { extractiveAnswer } from "./extractive";
 import { answerSchema, buildPrompt, detectInjection } from "./guard";
 import { retrieve } from "./retriever";
-import { computeTriad } from "./triad";
+import { computeTriad, semanticSupport } from "./triad";
 import type { ChatResponse, ChatTrace, SourceChunk } from "./types";
 
 export interface PipelineDeps {
@@ -95,7 +95,18 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     };
   }
 
-  const { claims, citedChunkIds, invalidStripped } = validateClaims(rawClaims, retrieved);
+  const validated = validateClaims(rawClaims, retrieved);
+  const { citedChunkIds, invalidStripped } = validated;
+  let claims = validated.claims;
+  let groundednessMethod: string | undefined;
+  if (claims.length > 0 && embedder.id.startsWith("gemini:")) {
+    try {
+      claims = await semanticSupport(claims, retrieved, embedder);
+      groundednessMethod = `mean max cosine(claim, cited chunk) with ${embedder.id}`;
+    } catch {
+      // Keep the lexical support computed by the validator.
+    }
+  }
   trace.invalidCitationsStripped = invalidStripped;
 
   const sources: SourceChunk[] = retrieved.map((c, i) => ({
@@ -117,6 +128,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     claims,
     cited: retrieved.filter((c) => citedChunkIds.includes(c.chunkId)),
     embedder,
+    groundednessMethod,
   });
 
   return {

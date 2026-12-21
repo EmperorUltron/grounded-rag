@@ -15,7 +15,7 @@ const schema = z.object({
   DATABASE_URL: optionalString,
 
   GOOGLE_GENERATIVE_AI_API_KEY: optionalString,
-  GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default("gemini-3.1-flash-lite")),
+  GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default("gemini-2.5-flash-lite")),
   GEMINI_EMBEDDING_MODEL: z.preprocess(emptyToUndefined, z.string().default("gemini-embedding-001")),
   EMBEDDING_DIM: z.preprocess(emptyToUndefined, z.coerce.number().int().min(128).max(2000).default(768)),
 

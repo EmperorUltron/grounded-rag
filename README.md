@@ -99,7 +99,7 @@ npm run dev
 
 **Run with zero keys.** With only `DATABASE_URL`, the app uses a deterministic local hash embedder and an extractive answerer that quotes authorized sentences. It is labeled "Offline extractive mode" in the UI. Add the Gemini key, then run `npm run ingest` again: the index records which embedder built it and refuses to mix models.
 
-Model IDs are verified against the providers' docs (December 2026) and live only in env: `gemini-3.1-flash-lite` (chat), `gemini-embedding-001` at 768 dims (normalized), `openai/gpt-oss-20b` on Groq (strict JSON schema).
+Model IDs are verified against the providers' docs (December 2026) and live only in env: `gemini-2.5-flash-lite` (chat), `gemini-embedding-001` at 768 dims (normalized), `openai/gpt-oss-20b` on Groq (strict JSON schema).
 
 ## Free-tier trade-offs and upgrade path
 
