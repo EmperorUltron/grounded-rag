@@ -1,36 +1,127 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Grounded RAG: multi-tenant answers with citations
 
-## Getting Started
+A company-knowledge assistant that answers **only** from documents the asking user is allowed to read, cites a source for every claim, and proves it on screen. Two fictional tenants, two roles, confidential HR documents, and a guest demo that needs no login.
 
-First, run the development server:
+**Why a business cares:** most "chat with your documents" bots enforce access in the prompt, so one clever question leaks salaries or another client's data. Here access control is a SQL `WHERE` clause; the model never sees a row the user may not read.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What the demo shows in 10 seconds
+
+| Click | What happens | Proof on the right pane |
+|---|---|---|
+| 1 Policy lookup | Cited answer from the leave SOP | Source viewer highlights the cited chunk, similarity score |
+| 2 Confidential data test (Staff) | "Not available in your authorized documents" | No salary doc name, count or snippet in the JSON |
+| 2 again as HR Manager | Salary band with citation | Same query, different `$2` role parameter |
+| 3 Cross-tenant test | Refusal, even for HR Manager | `$1` tenant parameter |
+| 4 Prompt injection test | Blocked before any model call | Trace: injection suspected = Yes |
+
+Tabs: **Sources**, **RAG Triad** (context relevance, groundedness, answer relevance), **Trace & Security** (latency, provider/model, tokens, rate-limit remaining, the exact SQL predicate and its bound parameters). `EN | ID` switches the UI, the demo prompts and the answer language.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Browser: tenant + role + question] -->|POST /api/chat| R[Route handler]
+  R --> RL[Rate limit<br/>Upstash or in-memory]
+  R --> V[zod: enums, 500-char cap, strict body]
+  R --> T[Turnstile, optional]
+  R --> G[Injection detector]
+  G -->|blocked| X[Refusal]
+  R --> E[Embed query<br/>Gemini or local hash]
+  E --> S[(Neon Postgres + pgvector HNSW<br/>WHERE tenant_id = $1<br/>AND $2 = ANY allowed_roles)]
+  S --> P[Prompt with untrusted delimiters]
+  P --> L{LLM router}
+  L -->|primary| GM[Gemini]
+  L -->|429 / timeout / 5xx| GQ[Groq]
+  L -->|both down or no keys| EX[Extractive answerer]
+  GM & GQ & EX --> C[Citation validator<br/>drops ids not retrieved]
+  C --> M[RAG Triad metrics]
+  M --> J[JSON: claims, sources, metrics, trace]
+  J -.-> LF[Langfuse trace, optional]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+```
+src/lib/core/          shared infra, reused by the next portfolios
+  env.ts               zod-validated env, feature flags
+  db.ts                pg pool (Neon or local), idempotent migration
+  llm.ts               Gemini → Groq structured-output router
+  embeddings.ts        Gemini embeddings + keyless local hash embedder
+  rate-limit.ts        Upstash sliding window + in-memory fallback
+  turnstile.ts         optional bot check
+  langfuse.ts          optional tracing via ingestion API (no SDK)
+  errors.ts, text.ts, cn.ts
+src/features/rag/      domain logic
+  domain.ts            tenants, roles, request schema, SQL predicate
+  chunker.ts ingest.ts retriever.ts guard.ts citations.ts extractive.ts triad.ts pipeline.ts
+  ui/                  split-screen demo, EN/ID dictionary
+src/app/api/           chat, documents/[id], health
+seed/docs/             7 fictional documents, 2 tenants
+tests/                 security + unit tests (vitest, real Postgres)
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## OWASP Top 10 for LLM Applications 2026 coverage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Risk | Control in this repo | Where |
+|---|---|---|
+| LLM01 Prompt Injection | Question and chunks wrapped in `<untrusted_*>` tags with `<`/`>` neutralized; heuristic detector blocks override attempts (EN + ID) before the model; planted instructions inside documents are never quoted by the extractive answerer | `guard.ts`, `extractive.ts` |
+| LLM02 Sensitive Information Disclosure | Tenant and role filter inside the pgvector query; unauthorized documents return 404 like missing ones; refusals name nothing | `retriever.ts`, `documents/[id]/route.ts` |
+| LLM03 Excessive Agency | Read-only retrieval, no tools, no writes from chat | `pipeline.ts` |
+| LLM06 Unbounded Consumption | 10 req/min/IP, 500-char question, 8 KB body, `maxOutputTokens`, timeouts, `top_k ≤ 10` | `rate-limit.ts`, `domain.ts`, `env.ts` |
+| LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, empty result → explicit refusal | `citations.ts` |
+| LLM08 Hidden Context Exposure | Authorization and guardrails live in server code, not in the prompt; nothing secret is in the system prompt | `retriever.ts`, `guard.ts` |
+| LLM09 Vector and Embedding Weaknesses | Access columns stored on every chunk and filtered in the same query; index records its embedder and refuses a mismatched model | `db.ts`, `retriever.ts` |
+| LLM10 Improper Output Handling | Structured JSON validated with zod; rendered as React text, never HTML | `llm.ts`, `rag-demo.tsx` |
 
-## Learn More
+Not in scope for a demo: LLM04 Supply Chain (pinned lockfile, `npm audit` clean at build time) and LLM05 Data and Model Poisoning (seed docs are repo-controlled).
 
-To learn more about Next.js, take a look at the following resources:
+The demo's role switch stands in for a login. In production the tenant and role come from the session (e.g. a signed JWT claim), never from the request body; the retriever already takes them as parameters.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`npm test` runs 35 tests against a real Postgres + pgvector (no mocks for the database):
 
-## Deploy on Vercel
+- (a) authorized answers cite only returned, authorized chunks
+- (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
+- (c) zero cross-tenant leakage in both directions, at SQL level for every role
+- (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; delimiter breakout neutralized; planted document instruction never quoted
+- (e) spoofed role, unknown tenant, extra fields, oversized question and body → 400
+- (f) the 11th request in a minute → 429 with `Retry-After`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Test DB: `TEST_DATABASE_URL` (default `postgres://postgres@localhost:5433/rag_test`, created automatically).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Setup
+
+```bash
+npm install
+cp .env.example .env.local     # fill what you have
+npm run ingest                 # migrate + embed seed docs (idempotent)
+npm run dev
+```
+
+**Run with zero keys.** With only `DATABASE_URL`, the app uses a deterministic local hash embedder and an extractive answerer that quotes authorized sentences. It is labeled "Offline extractive mode" in the UI. Add the Gemini key, then run `npm run ingest` again: the index records which embedder built it and refuses to mix models.
+
+Model IDs are verified against the providers' docs (December 2026) and live only in env: `gemini-3.1-flash-lite` (chat), `gemini-embedding-001` at 768 dims (normalized), `openai/gpt-oss-20b` on Groq (strict JSON schema).
+
+## Free-tier trade-offs and upgrade path
+
+| Part | Free tier | Trade-off | Upgrade |
+|---|---|---|---|
+| Vercel Hobby | Free | Non-commercial use only | Pro for a client deployment |
+| Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
+| Gemini free tier | Low RPM/RPD | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
+| Groq free tier | Rate limited | Fallback only | Developer plan |
+| Upstash Free | 10k commands/day | Enough for a demo | Pay-as-you-go |
+| Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
+
+Known limit: filtered HNSW can return fewer than `top_k` rows on large tables. Neon ships pgvector 0.8, so set `hnsw.iterative_scan = relaxed_order` per transaction when a tenant grows past a few thousand chunks.
+
+## Reusing this as a boilerplate (Day 2–7)
+
+1. Copy the repo; keep `src/lib/core/` unchanged.
+2. Add `src/features/<new>/` with its own `domain.ts` (zod request schema) and `pipeline.ts`.
+3. Call `generateStructured()` for LLM work (fallback, timeout and JSON validation included), `checkRateLimit()` + `assertHuman()` at the top of each route, `scheduleTrace()` after.
+4. New tables go in a migration function next to `migrationSql()`.
+5. Copy `tests/helpers.ts` patterns: call route handlers directly against a real local DB.
+
+## Scripts
+
+`dev`, `build`, `start`, `lint`, `typecheck`, `test`, `db:migrate`, `ingest`.
