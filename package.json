@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
-    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest.ts"
+    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest.ts",
+    "vercel-build": "npm run ingest && next build"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.147",

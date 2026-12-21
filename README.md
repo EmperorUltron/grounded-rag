@@ -122,6 +122,10 @@ Known limit: filtered HNSW can return fewer than `top_k` rows on large tables. N
 4. New tables go in a migration function next to `migrationSql()`.
 5. Copy `tests/helpers.ts` patterns: call route handlers directly against a real local DB.
 
+## Deploy to Vercel
+
+Import the repo in Vercel and add the env vars from `.env.example` under Settings → Environment Variables. The `vercel-build` script runs `npm run ingest` before `next build`, so the Neon index is filled on the first deploy and skipped (unchanged hashes) on later ones. No `.env.local` is needed for a deploy.
+
 ## Scripts
 
-`dev`, `build`, `start`, `lint`, `typecheck`, `test`, `db:migrate`, `ingest`.
+`dev`, `build`, `start`, `lint`, `typecheck`, `test`, `db:migrate`, `ingest`, `vercel-build`.

@@ -3,6 +3,10 @@ import { closePool } from "@/lib/core/db";
 import { ingest } from "@/features/rag/ingest";
 
 async function main() {
+  if (!process.env.DATABASE_URL) {
+    console.warn("DATABASE_URL is not set: skipping ingest.");
+    return;
+  }
   const dir = path.resolve(process.cwd(), "seed/docs");
   const report = await ingest(dir);
   console.log(
