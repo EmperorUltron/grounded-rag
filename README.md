@@ -109,7 +109,7 @@ Model IDs are verified against the providers' docs (December 2026) and live only
 | Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
 | Gemini free tier | Low RPM/RPD | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
 | Groq free tier | Rate limited | Fallback only | Developer plan |
-| Upstash Free | 10k commands/day | Enough for a demo | Pay-as-you-go |
+| Upstash Free | 500K commands/month, ~2 per question | Enough for a demo | Pay-as-you-go |
 | Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
 
 Known limit: filtered HNSW can return fewer than `top_k` rows on large tables. Neon ships pgvector 0.8, so set `hnsw.iterative_scan = relaxed_order` per transaction when a tenant grows past a few thousand chunks.
