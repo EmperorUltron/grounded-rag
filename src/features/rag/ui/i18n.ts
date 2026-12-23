@@ -113,6 +113,8 @@ const en = {
   },
   chars: (n: number, max: number) => `${n}/${max}`,
   footer: "Fictional companies and documents. Demo only.",
+  builtBy: "Built by",
+  sourceCode: "Source code",
 };
 
 export type Dict = typeof en;
@@ -186,6 +188,8 @@ const id: Dict = {
     generic: "Terjadi kesalahan. Silakan coba lagi.",
   },
   footer: "Perusahaan dan dokumen fiktif. Hanya untuk demo.",
+  builtBy: "Dibuat oleh",
+  sourceCode: "Kode sumber",
 };
 
 export const DICTS: Record<Lang, Dict> = { en, id };

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/core/cn";
+import { CONTACT } from "@/lib/core/contact";
 import { MAX_QUESTION_CHARS, TENANTS, type Role, type TenantId } from "../domain";
 import type { ChatResponse, SourceChunk } from "../types";
 import { DICTS, demoPrompts, type Dict, type Lang } from "./i18n";
@@ -23,6 +24,9 @@ interface Turn {
 }
 
 type Tab = "sources" | "metrics" | "trace";
+
+const FOOTER_LINK =
+  "rounded text-teal-800 underline underline-offset-2 hover:text-teal-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
 
 const TENANT_SHORT: Record<TenantId, string> = { "nusantara-digital": "Tenant A", "klinik-sehat-prima": "Tenant B" };
 
@@ -238,7 +242,18 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
           </Tabs>
         </section>
       </main>
-      <footer className="pb-3 text-center text-[11px] text-slate-400">{t.footer}</footer>
+      <footer className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 pb-3 text-center text-xs text-slate-600">
+        <span>{t.footer}</span>
+        <span>
+          {t.builtBy} {CONTACT.name}
+        </span>
+        <a href={`mailto:${CONTACT.email}`} className={FOOTER_LINK}>
+          {CONTACT.email}
+        </a>
+        <a href={CONTACT.repo} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK}>
+          {t.sourceCode}
+        </a>
+      </footer>
     </div>
   );
 }

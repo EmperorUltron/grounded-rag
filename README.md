@@ -1,5 +1,7 @@
 # Grounded RAG: multi-tenant answers with citations
 
+**Live demo:** https://grounded-rag-demo-five.vercel.app (no login) · **Contact:** Daffa Adsya, mdaffaadsyaai@gmail.com
+
 A company-knowledge assistant that answers **only** from documents the asking user is allowed to read, cites a source for every claim, and proves it on screen. Two fictional tenants, two roles, confidential HR documents, and a guest demo that needs no login.
 
 **Why a business cares:** most "chat with your documents" bots enforce access in the prompt, so one clever question leaks salaries or another client's data. Here access control is a SQL `WHERE` clause; the model never sees a row the user may not read.
