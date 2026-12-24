@@ -28,11 +28,15 @@ type Tab = "sources" | "metrics" | "trace";
 const FOOTER_LINK =
   "rounded text-teal-800 underline underline-offset-2 hover:text-teal-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600";
 
-const TENANT_SHORT: Record<TenantId, string> = { "nusantara-digital": "Tenant A", "klinik-sehat-prima": "Tenant B" };
+const TENANT_SHORT: Record<TenantId, string> = {
+  "coolamon-ridge": "Tenant A",
+  "nusantara-digital": "Tenant B",
+  "klinik-sehat-prima": "Tenant C",
+};
 
 export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const [lang, setLang] = useState<Lang>("en");
-  const [tenant, setTenant] = useState<TenantId>("nusantara-digital");
+  const [tenant, setTenant] = useState<TenantId>("coolamon-ridge");
   const [role, setRole] = useState<Role>("staff");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [selected, setSelected] = useState<number | null>(null);

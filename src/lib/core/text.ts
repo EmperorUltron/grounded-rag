@@ -60,6 +60,12 @@ const ID_GLOSSARY: Record<string, string> = {
   menyetujuinya: "approve",
   perawat: "nurse",
   insentif: "incentive",
+  upah: "pay",
+  teknisi: "electrician",
+  listrik: "electric",
+  berlisensi: "licensed",
+  tersengat: "shock",
+  lokasi: "site",
 };
 
 export function normalize(text: string): string {

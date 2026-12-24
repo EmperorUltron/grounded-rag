@@ -2,6 +2,7 @@ import { z } from "zod";
 
 /** Demo tenants and roles. In a real deployment these come from the session, not the request. */
 export const TENANTS = {
+  "coolamon-ridge": "Coolamon Ridge Electrical",
   "nusantara-digital": "PT Nusantara Digital",
   "klinik-sehat-prima": "Klinik Sehat Prima",
 } as const;

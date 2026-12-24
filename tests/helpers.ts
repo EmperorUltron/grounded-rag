@@ -45,6 +45,10 @@ export const HR_ONLY_MARKERS = [
   "Restructuring & Bonus Memo",
 ];
 /** Strings that only exist in Klinik Sehat Prima documents. */
-export const TENANT_B_MARKERS = ["ksp-", "Klinik", "650,000", "1,450,000", "head nurse", "BPJS"];
+export const KSP_MARKERS = ["ksp-", "Klinik", "650,000", "1,450,000", "head nurse", "BPJS"];
 /** Strings that only exist in PT Nusantara Digital documents. */
-export const TENANT_A_MARKERS = ["nd-", "Nusantara", "HRIS", "23,500,000", "Mobile Apps"];
+export const ND_MARKERS = ["nd-", "Nusantara", "HRIS", "23,500,000", "Mobile Apps"];
+/** Strings that only exist in Coolamon Ridge Electrical documents. */
+export const CRE_MARKERS = ["cre-", "Coolamon", "JobTrack", "48.50", "Ipswich", "4,250"];
+/** Coolamon Ridge strings that only exist in its hr_manager-only documents. */
+export const CRE_HR_ONLY_MARKERS = ["48.50", "cre-pay-rates", "Pay Rates 2026-27", "cre-depot-memo", "Depot Consolidation", "Ipswich", "4,250"];
