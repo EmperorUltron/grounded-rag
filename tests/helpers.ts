@@ -51,4 +51,4 @@ export const ND_MARKERS = ["nd-", "Nusantara", "HRIS", "23,500,000", "Mobile App
 /** Strings that only exist in Coolamon Ridge Electrical documents. */
 export const CRE_MARKERS = ["cre-", "Coolamon", "JobTrack", "48.50", "Ipswich", "4,250"];
 /** Coolamon Ridge strings that only exist in its hr_manager-only documents. */
-export const CRE_HR_ONLY_MARKERS = ["48.50", "cre-pay-rates", "Pay Rates 2026-27", "cre-depot-memo", "Depot Consolidation", "Ipswich", "4,250"];
+export const CRE_HR_ONLY_MARKERS = ["48.50", "cre-pay-rates", "Pay Rates 2026-27", "cre-depot-memo", "Depot Consolidation Proposal", "Ipswich", "4,250"];

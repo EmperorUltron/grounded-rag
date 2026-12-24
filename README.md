@@ -84,7 +84,7 @@ The demo's role switch stands in for a login. In production the tenant and role 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
 - (c) zero cross-tenant leakage in both directions, at SQL level for every role
-- every scenario button, for each tenant, language and role, gives the outcome its label promises
+- every scenario button, for each tenant, language and role, gives the outcome its label promises (keyless mode)
 - (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; delimiter breakout neutralized; planted document instruction never quoted
 - (e) spoofed role, unknown tenant, extra fields, oversized question and body → 400
 - (f) the 11th request in a minute → 429 with `Retry-After`

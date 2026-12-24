@@ -11,7 +11,7 @@ If anyone receives an electric shock on site, however minor it feels, stop work,
 Call the duty manager on extension 200 as soon as everyone is safe, then lodge an incident report in the JobTrack app before the end of the shift. The duty manager decides whether the incident is notifiable and contacts the regulator. Field staff do not need to make that call themselves.
 
 ## Preserving the scene
-Do not move equipment, reset breakers or tidy up until the duty manager releases the site. The only exceptions are helping an injured person and preventing further harm.
+Do not move equipment, reset breakers or tidy up until the duty manager releases the site. For a notifiable incident, the regulator must also give permission. The only exceptions are helping an injured person and preventing further harm.
 
 ## Near misses
 Report near misses in the JobTrack app within 24 hours. Near-miss reports are never used for disciplinary action.
