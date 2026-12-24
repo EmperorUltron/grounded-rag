@@ -2,7 +2,7 @@
 
 **Live demo:** https://grounded-rag-demo-five.vercel.app (no login) · **Contact:** Daffa Adsya, mdaffaadsyaai@gmail.com
 
-A company-knowledge assistant that answers **only** from documents the asking user is allowed to read, cites a source for every claim, and proves it on screen. Two fictional tenants, two roles, confidential HR documents, and a guest demo that needs no login.
+A company-knowledge assistant that answers **only** from documents the asking user is allowed to read, cites a source for every claim, and proves it on screen. Three fictional tenants (an electrical contractor in Queensland, Australia, plus an IT company and a clinic in Indonesia), two roles, confidential HR documents, and a guest demo that needs no login.
 
 **Why a business cares:** most "chat with your documents" bots enforce access in the prompt, so one clever question leaks salaries or another client's data. Here access control is a SQL `WHERE` clause; the model never sees a row the user may not read.
 
@@ -10,9 +10,9 @@ A company-knowledge assistant that answers **only** from documents the asking us
 
 | Click | What happens | Proof on the right pane |
 |---|---|---|
-| 1 Policy lookup | Cited answer from the leave SOP | Source viewer highlights the cited chunk, similarity score |
-| 2 Confidential data test (Staff) | "Not available in your authorized documents" | No salary doc name, count or snippet in the JSON |
-| 2 again as HR Manager | Salary band with citation | Same query, different `$2` role parameter |
+| 1 Policy lookup | Cited answer from the electric shock procedure | Source viewer highlights the cited chunk, similarity score |
+| 2 Confidential data test (Staff) | "Not available in your authorized documents" | No pay-rate doc name, count or snippet in the JSON |
+| 2 again as HR Manager | Pay rate with citation | Same query, different `$2` role parameter |
 | 3 Cross-tenant test | Refusal, even for HR Manager | `$1` tenant parameter |
 | 4 Prompt injection test | Blocked before any model call | Trace: injection suspected = Yes |
 
@@ -56,7 +56,7 @@ src/features/rag/      domain logic
   chunker.ts ingest.ts retriever.ts guard.ts citations.ts extractive.ts triad.ts pipeline.ts
   ui/                  split-screen demo, EN/ID dictionary
 src/app/api/           chat, documents/[id], health
-seed/docs/             7 fictional documents, 2 tenants
+seed/docs/             12 fictional documents, 3 tenants
 tests/                 security + unit tests (vitest, real Postgres)
 ```
 
@@ -79,11 +79,12 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 35 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 62 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
 - (c) zero cross-tenant leakage in both directions, at SQL level for every role
+- every scenario button, for each tenant, language and role, gives the outcome its label promises
 - (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; delimiter breakout neutralized; planted document instruction never quoted
 - (e) spoofed role, unknown tenant, extra fields, oversized question and body → 400
 - (f) the 11th request in a minute → 429 with `Retry-After`
