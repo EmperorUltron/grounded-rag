@@ -496,6 +496,7 @@ function TracePanel({ response, t }: { response?: ChatResponse; t: Dict }) {
     [t.trace.embedder, tr.embedder],
     [t.trace.injection, tr.injectionSuspected ? t.trace.yes : t.trace.no],
     [t.trace.stripped, String(tr.invalidCitationsStripped)],
+    [t.trace.checkedBy, tr.checkedBy ?? "-"],
     [t.trace.held, String(tr.claimsHeld)],
   ];
   return (

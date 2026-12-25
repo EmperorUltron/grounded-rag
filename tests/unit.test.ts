@@ -179,19 +179,21 @@ describe("claims must match their source", () => {
       seen = req;
       return { output: { verdicts: [{ claim: 1, supported: true }, { claim: 2, supported: false }, { claim: 2, supported: true }] }, provider: "groq", model: "mock", usage: { inputTokens: 1, outputTokens: 1 } } as never;
     };
-    const kept = await verifyClaims(claims, [fee, shock], checker);
+    const { claims: kept, checkedBy } = await verifyClaims(claims, [fee, shock], checker);
     expect(kept.map((c) => [c.text, c.verified])).toEqual([
       ["Stop work and call 000.", true],
       ["The fee is AUD 220.", false],
     ]);
     expect(seen?.prefer).toBe("groq");
+    expect(checkedBy).toBe("groq · mock");
   });
 
   it("keeps claims but marks them not verified when the checker is down", async () => {
-    const kept = await verifyClaims(claims, [fee, shock], async () => {
+    const { claims: kept, checkedBy } = await verifyClaims(claims, [fee, shock], async () => {
       throw new Error("429");
     });
     expect(kept).toHaveLength(3);
+    expect(checkedBy).toBeUndefined();
     expect(kept.every((c) => !c.verified)).toBe(true);
   });
 });

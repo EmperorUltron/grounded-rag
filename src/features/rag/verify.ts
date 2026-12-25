@@ -24,7 +24,7 @@ const SYSTEM = [
  * Unsupported claims are removed. If the check itself is unavailable, claims
  * are kept with `verified: false`, which the UI labels.
  */
-export async function verifyClaims(claims: Claim[], retrieved: RetrievedChunk[], llm: StructuredGenerator): Promise<Claim[]> {
+export async function verifyClaims(claims: Claim[], retrieved: RetrievedChunk[], llm: StructuredGenerator): Promise<{ claims: Claim[]; checkedBy?: string }> {
   const prompt = claims
     .map((c, i) => {
       const passages = c.refs.map((r) => {
@@ -37,12 +37,14 @@ export async function verifyClaims(claims: Claim[], retrieved: RetrievedChunk[],
 
   let supported: Set<number>;
   let rejected: Set<number>;
+  let checkedBy: string;
   try {
-    const { output } = await llm({ system: SYSTEM, prompt, schema: verdictSchema, prefer: "groq" });
+    const { output, provider, model } = await llm({ system: SYSTEM, prompt, schema: verdictSchema, prefer: "groq" });
     supported = new Set(output.verdicts.filter((v) => v.supported).map((v) => v.claim));
+    checkedBy = `${provider} · ${model}`;
     rejected = new Set(output.verdicts.filter((v) => !v.supported).map((v) => v.claim));
   } catch {
-    return claims;
+    return { claims };
   }
-  return claims.flatMap((c, i) => (rejected.has(i + 1) ? [] : [{ ...c, verified: supported.has(i + 1) }]));
+  return { claims: claims.flatMap((c, i) => (rejected.has(i + 1) ? [] : [{ ...c, verified: supported.has(i + 1) }])), checkedBy };
 }

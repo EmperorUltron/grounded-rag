@@ -100,7 +100,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   const validated = validateClaims(rawClaims, retrieved, req.question);
   let claims = validated.claims;
   if (trace.mode === "llm") {
-    if (claims.length > 0) claims = await verifyClaims(claims, retrieved, llm);
+    if (claims.length > 0) ({ claims, checkedBy: trace.checkedBy } = await verifyClaims(claims, retrieved, llm));
   } else {
     // Quoted word for word from the chunk, so there is nothing to double-check.
     claims = claims.map((c) => ({ ...c, verified: true }));

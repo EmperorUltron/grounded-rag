@@ -50,6 +50,8 @@ export interface ChatTrace {
   invalidCitationsStripped: number;
   /** Claims not shown because their cited chunks do not back them up. */
   claimsHeld: number;
+  /** Provider and model that checked the claims; unset when no check ran. */
+  checkedBy?: string;
 }
 
 export interface ChatResponse {
