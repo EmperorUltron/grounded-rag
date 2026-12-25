@@ -6,8 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AUTHOR } from "@/lib/core/author";
 import { cn } from "@/lib/core/cn";
-import { CONTACT } from "@/lib/core/contact";
 import { MAX_QUESTION_CHARS, TENANTS, type Role, type TenantId } from "../domain";
 import type { ChatResponse, SourceChunk } from "../types";
 import { DICTS, demoPrompts, type Dict, type Lang } from "./i18n";
@@ -249,12 +249,9 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
       <footer className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 pb-3 text-center text-xs text-slate-600">
         <span>{t.footer}</span>
         <span>
-          {t.builtBy} {CONTACT.name}
+          {t.builtBy} {AUTHOR.name}
         </span>
-        <a href={`mailto:${CONTACT.email}`} className={FOOTER_LINK}>
-          {CONTACT.email}
-        </a>
-        <a href={CONTACT.repo} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK}>
+        <a href={AUTHOR.repo} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK}>
           {t.sourceCode}
         </a>
       </footer>

@@ -79,7 +79,7 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 62 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 63 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
