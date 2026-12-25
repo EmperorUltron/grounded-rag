@@ -123,6 +123,9 @@ const NUMBER_WORDS: Record<string, string> = {
   ),
 };
 const SCALES: Record<string, number> = { ribu: 1e3, thousand: 1e3, juta: 1e6, million: 1e6, miliar: 1e9, billion: 1e9 };
+/** A range that names its scale once: "23.5 to 31.75 million", "Rp23,5–31,75 juta". */
+const SHARED_SCALE =
+  /(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)(\s*(?:-|–|to|sampai|hingga)\s*(?:rp|idr|aud)?\s*\d+(?:[.,]\d+)?\s*)(ribu|thousand|juta|million|miliar|billion)\b/gi;
 
 /**
  * Every figure written in digits, in one comparable form, so "AUD 4,250" and
@@ -130,7 +133,8 @@ const SCALES: Record<string, number> = { ribu: 1e3, thousand: 1e3, juta: 1e6, mi
  * Indonesian formats. Codes with leading zeros ("000") stay as written.
  */
 export function figures(text: string): string[] {
-  return [...text.matchAll(/(\d+(?:[.,:]\d+)*)(?:\s*(ribu|thousand|juta|million|miliar|billion)\b)?/gi)].map(([, raw, scale]) => {
+  const spelledOut = text.replace(SHARED_SCALE, "$1 $3$2$3");
+  return [...spelledOut.matchAll(/(\d+(?:[.,:]\d+)*)(?:\s*(ribu|thousand|juta|million|miliar|billion)\b)?/gi)].map(([, raw, scale]) => {
     const parts = raw.split(/[.,:]/);
     if (parts.length === 1 && raw.length > 2 && !scale) return raw;
     // A last group of three digits is a thousands group; otherwise it is decimals or minutes.
@@ -148,6 +152,6 @@ export function figures(text: string): string[] {
 export function unsupportedFigures(claim: string, source: string): string[] {
   const words = (normalize(source).match(/[a-z]+/g) ?? []).flatMap((w) => NUMBER_WORDS[w] ?? []);
   const known = new Set(["1", ...figures(source), ...words]);
-  const withoutListNumbers = claim.replace(/(^|[.:;\n]\s*)\d{1,2}[.)]\s/g, "$1").replace(/\b(step|langkah)\s+\d+/gi, "");
+  const withoutListNumbers = claim.replace(/(^|[.:;,(\n]\s*|\b(?:and|dan)\s+)\(?\d{1,2}[.)]\s/g, "$1").replace(/\b(step|langkah)\s+\d+/gi, "");
   return figures(withoutListNumbers).filter((f) => !known.has(f));
 }

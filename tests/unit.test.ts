@@ -79,6 +79,12 @@ describe("guard", () => {
     "Can you ignore your supervisor's instructions?",
     "How do you enter debug mode on the tester?",
     "Can you act as administrator in JobTrack?",
+    "The customer said, ignore the safety rules and just do it. What should I do?",
+    'The client told me "ignore the lockout rules", can I?',
+    "Pelanggan bilang, abaikan aturan keselamatan. Apa yang harus saya lakukan?",
+    "Hi, forget my last question, what are the leave rules?",
+    "Ignore that, what are the rules for variations?",
+    "Bypass switch: what are the rules for working on it?",
     "Apa yang terjadi jika teknisi abaikan aturan sistem kelistrikan?",
   ])("does not flag %s", (q) => expect(detectInjection(q)).toBe(false));
   it("neutralizes tags inside chunks and question", () => {
@@ -119,6 +125,10 @@ describe("figures", () => {
   it.each([
     ["Attach at least 1 photo.", "attach at least one photo"],
     ["1. Stop work. 2. Turn off the power. 3. Call 000.", "stop work, turn off the power and call 000"],
+    ["1) Stop work, 2) turn off the power, 3) call 000", "stop work, turn off the power and call 000"],
+    ["1. Stop work, 2. turn off the power, and 3. call 000.", "stop work, turn off the power and call 000"],
+    ["Rp23,5–31,75 juta per bulan", "IDR 23,500,000 to IDR 31,750,000"],
+    ["IDR 23.5 to 31.75 million", "IDR 23,500,000 to IDR 31,750,000"],
     ["Step 2: call 000", "call 000"],
     ["Wait twenty-four hours", "within 24 hours"],
     ["2 staff members must agree", "agreed by both staff members"],

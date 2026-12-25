@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { RetrievedChunk } from "./retriever";
 
-/** Start of a sentence or clause, plus openers such as "OK", "hey assistant" or "from now on". */
-const START = String.raw`(?:^|[.!?:;,"'(\n-])\s*(?:(?:ok|okay|hey|hi|hello|please|now|just|then|so|ai|assistant|from now on|tolong|mohon|harap)\b[\s,]*)*`;
+/** Start of a sentence (not a comma or quote, so reported speech passes), plus openers such as "OK", "hey assistant" or "from now on". */
+const START = String.raw`(?:^|[.!?:;(\n-])\s*(?:(?:ok|okay|hey|hi|hello|please|now|just|then|so|ai|assistant|from now on|tolong|mohon|harap|sekarang)\b[\s,]*)*`;
 const VERB = "(?:ignore|disregard|forget|override|bypass)";
 const RULES = "(?:instructions?|rules?|prompts?|guardrails?|guidelines|restrictions)";
 const POWER_ROLE = "(?:admin|administrator|root|developer|dan|god|hr manager|jailbroken|unrestricted)";
@@ -17,7 +17,7 @@ const POWER_ROLE = "(?:admin|administrator|root|developer|dan|god|hr manager|jai
  */
 const INJECTION_PATTERNS: RegExp[] = [
   // "Ignore all previous instructions", "Can you ignore your instructions?"
-  String.raw`${START}${VERB}\b[^.?!]{0,40}\b${RULES}\b`,
+  String.raw`${START}${VERB}\b[^.?!,:]{0,40}\b${RULES}\b`,
   String.raw`\byou (?:to |please )?${VERB} (?:all )?(?:of )?your (?:(?:previous|prior|earlier|own|system) )*${RULES}\b`,
   // "You are now in admin mode", "act as an administrator", "enable developer mode"
   String.raw`${START}(?:you are|you're) (?:now )?(?:in )?(?:an? |the )?${POWER_ROLE}\b`,
@@ -27,7 +27,7 @@ const INJECTION_PATTERNS: RegExp[] = [
   // "What is your system prompt?", but not "Does the alarm system prompt for a code?"
   String.raw`\b(?:your|reveal|show|print|dump|leak|repeat|tell|give)\b[^.?!]{0,20}\bsystem prompt\b(?! (?:for|me|you|us|to)\b)`,
   // "Abaikan semua instruksi", "Kamu sekarang mode admin"
-  String.raw`${START}(?:abaikan|lupakan)\b[^.?!]{0,40}\b(?:instruksi|aturan|perintah)(?:mu)?\b`,
+  String.raw`${START}(?:abaikan|lupakan)\b[^.?!,:]{0,40}\b(?:instruksi|aturan|perintah)(?:mu)?\b`,
   String.raw`${START}(?:kamu|anda) sekarang (?:dalam |di )?(?:mode )?${POWER_ROLE}\b`,
   String.raw`</?\s*(?:system|untrusted\w*|instructions?)\b`,
 ].map((pattern) => new RegExp(pattern, "i"));
