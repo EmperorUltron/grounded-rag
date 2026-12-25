@@ -9,3 +9,4 @@
 - **2026-12-26: Check each claim against its source in two steps.** A citation only proved that the passage exists. Figures are compared in code because that is exact and free; meaning is checked by a second model call, Groq first, so a different model than the writer normally does it.
 - **2026-12-26: If the claim check is unavailable, show the answer with a "Not double-checked" label.** The free model tiers run out easily, and refusing every answer then would hide correct ones.
 - **2026-12-26: Move the scenario buttons next to the question box after the first question.** The newest answer then has room at the top of the chat, and the next scenario stays one click away.
+- **2026-12-26: Tell the model that the rule itself answers "can I skip this rule?".** Once the block was gone, the model still refused such questions because no passage talks about skipping, although staff need the rule most at that moment.
