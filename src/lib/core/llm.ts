@@ -10,6 +10,8 @@ export interface StructuredRequest<T> {
   system: string;
   prompt: string;
   schema: z.ZodType<T>;
+  /** Provider to try first. Default: Gemini. */
+  prefer?: ProviderName;
 }
 
 export interface StructuredResult<T> {
@@ -17,7 +19,7 @@ export interface StructuredResult<T> {
   provider: ProviderName;
   model: string;
   usage: { inputTokens: number; outputTokens: number };
-  /** Set when Gemini failed and Groq answered instead. */
+  /** Set when the first provider failed and the other one answered instead. */
   fallbackReason?: string;
 }
 
@@ -54,7 +56,8 @@ export function failureReason(err: unknown): string {
 }
 
 /**
- * Gemini first; on any failure (429, timeout, 5xx, 404, unusable JSON), Groq.
+ * Gemini first unless `prefer` says otherwise; on any failure (429, timeout,
+ * 5xx, 404, unusable JSON), the other provider.
  * Throws NoLlmConfiguredError / LlmUnavailableError so the caller can
  * degrade to the deterministic extractive answerer.
  */
@@ -95,6 +98,7 @@ export const generateStructured: StructuredGenerator = async <T,>(req: Structure
     });
   }
   if (attempts.length === 0) throw new NoLlmConfiguredError();
+  if (req.prefer) attempts.sort((a, b) => Number(b.provider === req.prefer) - Number(a.provider === req.prefer));
 
   const reasons: string[] = [];
   for (const attempt of attempts) {

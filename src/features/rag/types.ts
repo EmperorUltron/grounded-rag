@@ -15,9 +15,11 @@ export interface Claim {
   refs: number[];
   /** Lexical support of the claim by its cited chunks (0..1). */
   support: number;
+  /** A second model call confirmed that the cited chunks state this claim (quoted sentences count as confirmed). */
+  verified: boolean;
 }
 
-export type RefusalReason = "no_authorized_evidence" | "injection_blocked";
+export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer";
 
 export interface Metric {
   value: number;
@@ -46,6 +48,8 @@ export interface ChatTrace {
   embedder: string;
   injectionSuspected: boolean;
   invalidCitationsStripped: number;
+  /** Claims not shown because their cited chunks do not back them up. */
+  claimsHeld: number;
 }
 
 export interface ChatResponse {

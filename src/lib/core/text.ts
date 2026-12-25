@@ -110,3 +110,28 @@ export function termCoverage(needles: string[], haystack: string[]): number {
   const hay = new Set(haystack);
   return uniq.filter((t) => hay.has(t)).length / uniq.length;
 }
+
+/** Small numbers written as words, EN and ID. "one"/"satu" are left out: they are rarely a quantity. */
+const NUMBER_WORDS: Record<string, string> = Object.fromEntries(
+  [
+    "two three four five six seven eight nine ten eleven twelve",
+    "dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas",
+  ].flatMap((words) => words.split(" ").map((w, i) => [w, String(i + 2)])),
+);
+
+/**
+ * Every figure in a text in one comparable form, so "AUD 4,250", "4.250" and
+ * "four" / "4" match across English and Indonesian number formats. Codes with
+ * leading zeros ("000") stay as written.
+ */
+export function figures(text: string): string[] {
+  const words = (normalize(text).match(/[a-z]+/g) ?? []).flatMap((w) => NUMBER_WORDS[w] ?? []);
+  const numbers = (text.match(/\d+(?:[.,:]\d+)*/g) ?? []).map((raw) => {
+    const parts = raw.split(/[.,:]/);
+    if (parts.length === 1) return raw.length <= 2 ? String(Number(raw)) : raw;
+    // A last group of three digits is a thousands group; otherwise it is decimals or minutes.
+    if (parts.at(-1)!.length === 3) return String(Number(parts.join("")));
+    return String(Number(`${parts.slice(0, -1).join("")}.${parts.at(-1)}`));
+  });
+  return [...numbers, ...words];
+}
