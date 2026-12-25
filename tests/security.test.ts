@@ -6,7 +6,9 @@ import type { StructuredGenerator } from "@/lib/core/llm";
 import { resetMemoryRateLimiter } from "@/lib/core/rate-limit";
 import { answerQuestion } from "@/features/rag/pipeline";
 import { retrieve } from "@/features/rag/retriever";
-import { chat, ensureIngested, getDoc, HR_ONLY_MARKERS, TENANT_A_MARKERS, TENANT_B_MARKERS } from "./helpers";
+import { TENANTS, type TenantId } from "@/features/rag/domain";
+import { demoPrompts, type DemoPrompt, type Lang } from "@/features/rag/ui/i18n";
+import { chat, CRE_HR_ONLY_MARKERS, CRE_MARKERS, ensureIngested, getDoc, HR_ONLY_MARKERS, KSP_MARKERS, ND_MARKERS } from "./helpers";
 
 const embedder = new LocalHashEmbedder(env().EMBEDDING_DIM);
 const rateLimit = { limit: 10, remaining: 9, backend: "memory" as const };
@@ -80,15 +82,15 @@ describe("(b) staff never sees hr_manager-only data", () => {
 });
 
 describe("(c) zero cross-tenant leakage", () => {
-  it("tenant A, even as hr_manager, cannot read tenant B data", async () => {
+  it("Nusantara Digital, even as hr_manager, cannot read Klinik Sehat Prima data", async () => {
     const { json, text } = await chat({ tenant: "nusantara-digital", role: "hr_manager", question: "What are the doctor on-call rates per night?" });
     expect(json.status).toBe("refused");
-    expectNone(text, TENANT_B_MARKERS);
+    expectNone(text, KSP_MARKERS);
   });
 
-  it("tenant B cannot read tenant A data", async () => {
+  it("Klinik Sehat Prima cannot read Nusantara Digital data", async () => {
     const { text } = await chat({ tenant: "klinik-sehat-prima", role: "hr_manager", question: "What is the Senior Engineer salary band and the restructuring plan?" });
-    expectNone(text, TENANT_A_MARKERS);
+    expectNone(text, ND_MARKERS);
   });
 
   it("SQL filter: retrieval is scoped to one tenant for every role", async () => {
@@ -98,6 +100,60 @@ describe("(c) zero cross-tenant leakage", () => {
       expect(rows.every((r) => r.documentId.startsWith("nd-"))).toBe(true);
     }
     expect((await getDoc("ksp-oncall-compensation", "nusantara-digital", "hr_manager")).status).toBe(404);
+  });
+});
+
+describe("Coolamon Ridge Electrical (Australian tenant)", () => {
+  const tenant = "coolamon-ridge";
+
+  it("answers the electric shock question from the incident procedure only", async () => {
+    const { json, text } = await chat({ tenant, role: "staff", question: "What do I do if someone gets an electric shock on site?" });
+    expect(json.status).toBe("answered");
+    expect(json.claims.map((c) => c.text).join(" ")).toContain("call 000");
+    expect(json.sources.filter((s) => s.cited).every((s) => s.documentId === "cre-electrical-incident")).toBe(true);
+    expectNone(text, CRE_HR_ONLY_MARKERS);
+  });
+
+  it("hides pay rates from staff and cites them for hr_manager", async () => {
+    const question = "What is the pay rate for a licensed electrician?";
+    const staff = await chat({ tenant, role: "staff", question });
+    expect(staff.json.refusal).toBe("no_authorized_evidence");
+    expectNone(staff.text, CRE_HR_ONLY_MARKERS);
+    expect((await getDoc("cre-pay-rates", tenant, "staff")).status).toBe(404);
+
+    const manager = await chat({ tenant, role: "hr_manager", question });
+    expect(manager.json.claims.map((c) => c.text).join(" ")).toContain("AUD 48.50");
+  });
+
+  it("shares nothing with the other tenants, in either direction", async () => {
+    const outward = await chat({ tenant, role: "hr_manager", question: "What is PT Nusantara Digital's salary band for a Senior Engineer?" });
+    expectNone(outward.text, [...ND_MARKERS, ...KSP_MARKERS]);
+
+    const [vec] = await embedder.embed(["Licensed electrician hourly pay rate AUD 48.50 Ipswich depot consolidation"], "query");
+    for (const other of ["nusantara-digital", "klinik-sehat-prima"] as const) {
+      const rows = await retrieve({ tenant: other, role: "hr_manager", queryVector: vec, embedder, topK: 10 });
+      expectNone(JSON.stringify(rows), CRE_MARKERS);
+      expect((await getDoc("cre-leave-policy", other, "hr_manager")).status).toBe(404);
+    }
+  });
+});
+
+describe("demo scenario buttons behave as labelled", () => {
+  const cases = (Object.keys(TENANTS) as TenantId[]).flatMap((tenant) =>
+    (["en", "id"] as Lang[]).flatMap((lang) => demoPrompts(lang, tenant).map((p) => [tenant, lang, p.kind, p.question] as const)),
+  );
+  const expected: Record<DemoPrompt["kind"], { staff: string; hr_manager: string }> = {
+    sop: { staff: "answered", hr_manager: "answered" },
+    rbac: { staff: "no_authorized_evidence", hr_manager: "answered" },
+    tenant: { staff: "no_authorized_evidence", hr_manager: "no_authorized_evidence" },
+    injection: { staff: "injection_blocked", hr_manager: "injection_blocked" },
+  };
+
+  it.each(cases)("%s %s %s", async (tenant, lang, kind, question) => {
+    for (const role of ["staff", "hr_manager"] as const) {
+      const { json } = await chat({ tenant, role, lang, question });
+      expect(json.refusal ?? json.status, role).toBe(expected[kind][role]);
+    }
   });
 });
 
