@@ -84,7 +84,9 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     : await retrieveByKeyword({ ...scope, question: req.question });
   trace.search = queryVector ? "semantic" : "keyword";
   trace.retrieved = retrieved.length;
-  if (retrieved.length === 0) return refuse("no_authorized_evidence");
+  // Keyword search misses synonyms, so it cannot claim that the documents have no answer.
+  const noEvidence = queryVector ? "no_authorized_evidence" : "limited_search";
+  if (retrieved.length === 0) return refuse(noEvidence);
 
   const { system, prompt } = buildPrompt(req.question, retrieved, req.lang);
   let rawClaims: RawClaim[];
@@ -137,7 +139,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
 
   if (claims.length === 0) {
     // Passages that do not answer the question would look like evidence, so they are only returned with a held-back answer.
-    const refusal = trace.claimsHeld > 0 ? refuse("unsupported_answer", sources) : refuse("no_authorized_evidence");
+    const refusal = trace.claimsHeld > 0 ? refuse("unsupported_answer", sources) : refuse(noEvidence);
     return { ...refusal, traceInput: { system, prompt } };
   }
 

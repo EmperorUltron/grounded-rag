@@ -19,7 +19,7 @@ export interface Claim {
   verified: boolean;
 }
 
-export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer";
+export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer" | "limited_search";
 
 export interface Metric {
   value: number;

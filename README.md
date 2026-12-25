@@ -80,7 +80,7 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 132 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 136 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
@@ -114,10 +114,10 @@ Model IDs are verified against the providers' docs (December 2026) and live only
 |---|---|---|---|
 | Vercel Hobby | Free | Non-commercial use only | Pro for a client deployment |
 | Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
-| Gemini free tier | Low RPM/RPD; one question takes up to two embedding calls and one chat call. Out of quota, the app switches to keyword search and Groq | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
+| Gemini free tier | Low RPM/RPD; an answer usually takes two embedding requests and one chat call, more when Groq is unavailable. Out of quota, the app switches to keyword search and Groq | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
 | Groq free tier | Rate limited | Checks every written answer and is the fallback writer | Developer plan |
 | Upstash Free | 500K commands/month, ~2 per question | Enough for a demo | Pay-as-you-go |
-| Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
+| Heuristic RAG Triad | One embedding request per answer | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
 
 Known limit: filtered HNSW can return fewer than `top_k` rows on large tables. Neon ships pgvector 0.8, so set `hnsw.iterative_scan = relaxed_order` per transaction when a tenant grows past a few thousand chunks.
 

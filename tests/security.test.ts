@@ -6,6 +6,7 @@ import { LlmUnavailableError, type StructuredGenerator } from "@/lib/core/llm";
 import { resetMemoryRateLimiter } from "@/lib/core/rate-limit";
 import { answerQuestion } from "@/features/rag/pipeline";
 import { retrieve, retrieveByKeyword } from "@/features/rag/retriever";
+import { scoreAnswer } from "@/features/rag/triad";
 import { ROLES, TENANTS, type TenantId } from "@/features/rag/domain";
 import { demoPrompts, type DemoPrompt, type Lang } from "@/features/rag/ui/i18n";
 import { chat, CRE_HR_ONLY_MARKERS, CRE_MARKERS, ensureIngested, getDoc, HR_ONLY_MARKERS, KSP_MARKERS, ND_MARKERS } from "./helpers";
@@ -281,6 +282,19 @@ describe("when the embedding model is out of quota", () => {
     }
   });
 
+  it("finds a word that ends in s without being a plural", async () => {
+    const rows = await retrieveByKeyword({ tenant: "coolamon-ridge", role: "hr_manager", question: "How much is the bonus?", topK: 5 });
+    expect(rows.map((r) => r.documentId)).toContain("cre-depot-memo");
+  });
+
+  it("says the search was limited instead of claiming that no document answers", async () => {
+    const { response } = await answerQuestion(
+      { tenant: "coolamon-ridge", role: "staff", lang: "id", question: "Kapan usaha tutup saat Natal?" },
+      { llm: noModel, embedder: down, rateLimit },
+    );
+    expect(response.refusal).toBe("limited_search");
+  });
+
   it("finds nothing, rather than failing, when the question has no searchable word", async () => {
     expect(await retrieveByKeyword({ tenant: "coolamon-ridge", role: "staff", question: "??? the", topK: 5 })).toEqual([]);
   });
@@ -321,6 +335,23 @@ describe("model calls per question", () => {
     );
     expect(response).toMatchObject({ status: "answered", partial: true });
     expect(calls).toHaveLength(2);
+  });
+
+  it("scores every claim by meaning from the stored vectors, in one request", async () => {
+    const calls: string[][] = [];
+    const gemini: Embedder = { id: "gemini:mock:3", dim: 3, embed: async (texts) => (calls.push(texts), [[1, 0, 0], [1, 0, 0], [0, 1, 0]]) };
+    const claim = (text: string, ref: number) => ({ text, refs: [ref], support: 0, verified: true });
+    const passage = (embedding: number[]) => ({ chunkId: "x", documentId: "x", title: "T", section: "S", content: "", similarity: 0.6, embedding });
+    const { claims, metrics } = await scoreAnswer({
+      question: "q",
+      queryVector: [1, 0, 0],
+      claims: [claim("one", 2), claim("two", 1)],
+      retrieved: [passage([0, 0.6, 0.8]), passage([1, 0, 0])],
+      embedder: gemini,
+    });
+    expect(claims.map((c) => c.support)).toEqual([1, 0.6]);
+    expect(metrics.answerRelevance.value).toBe(1);
+    expect(calls).toEqual([["one two", "one", "two"]]);
   });
 
   it("a refusal shows no passages that could be mistaken for an answer", async () => {

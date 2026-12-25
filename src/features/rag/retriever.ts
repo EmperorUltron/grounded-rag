@@ -75,10 +75,12 @@ export async function retrieve(args: {
 
 /** Chunks that share at least one word with the question. `similarity` is the share of question words found. */
 export async function retrieveByKeyword(args: { tenant: TenantId; role: Role; question: string; topK: number }): Promise<RetrievedChunk[]> {
-  // contentTerms returns only [a-z0-9] words, so joining them cannot break the tsquery syntax.
-  const terms = [...new Set(contentTerms(args.question, { translate: true }))];
+  const terms = contentTerms(args.question, { translate: true });
   if (terms.length === 0) return [];
-  const rows = await query<ChunkRow>(KEYWORD_SQL, [args.tenant, args.role, terms.join(" | "), args.topK]);
+  // Unstemmed, because Postgres does its own stemming ("bonus" must not arrive as "bonu").
+  // contentTerms returns only [a-z0-9] words, so joining them cannot break the tsquery syntax.
+  const words = [...new Set(contentTerms(args.question, { translate: true, stem: false }))].join(" | ");
+  const rows = await query<ChunkRow>(KEYWORD_SQL, [args.tenant, args.role, words, args.topK]);
   return rows.map((r) => ({ ...toChunk(r), similarity: termCoverage(terms, contentTerms(`${r.title} ${r.section} ${r.content}`)) }));
 }
 
