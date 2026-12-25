@@ -1,4 +1,4 @@
-import { contentTerms, figures, termCoverage } from "@/lib/core/text";
+import { contentTerms, termCoverage, unsupportedFigures } from "@/lib/core/text";
 import type { RetrievedChunk } from "./retriever";
 import type { Claim } from "./types";
 
@@ -10,7 +10,7 @@ export interface RawClaim {
 export interface ValidationResult {
   claims: Claim[];
   invalidStripped: number;
-  /** Claims dropped because they state a figure their cited chunks do not contain. */
+  /** Claims dropped because they state a figure that is in neither their cited chunks nor the question. */
   figuresHeld: number;
 }
 
@@ -18,10 +18,10 @@ export interface ValidationResult {
  * Deterministic citation check (LLM07): a citation counts only if it names
  * a chunk that this request retrieved under the caller's access scope.
  * Claims left with no valid citation are dropped, never shown uncited, and
- * so are claims with a figure (price, date, phone number) missing from the
- * chunks they cite.
+ * so are claims with a figure (price, date, phone number) found neither in
+ * the chunks they cite nor in the question.
  */
-export function validateClaims(raw: RawClaim[], retrieved: RetrievedChunk[]): ValidationResult {
+export function validateClaims(raw: RawClaim[], retrieved: RetrievedChunk[], question = ""): ValidationResult {
   const byId = new Map(retrieved.map((c, i) => [c.chunkId, { chunk: c, ref: i + 1 }]));
   const claims: Claim[] = [];
   let invalidStripped = 0;
@@ -34,13 +34,9 @@ export function validateClaims(raw: RawClaim[], retrieved: RetrievedChunk[]): Va
     const valid = unique.filter((id) => byId.has(id));
     invalidStripped += unique.length - valid.length;
     if (valid.length === 0) continue;
-    const sourceFigures = new Set(
-      valid.flatMap((id) => {
-        const { title, section, content } = byId.get(id)!.chunk;
-        return figures(`${title} ${section} ${content}`);
-      }),
-    );
-    if (figures(text).some((f) => !sourceFigures.has(f))) {
+    // A figure from the question may be repeated ("a AUD 400 job is above AUD 300"); the model check judges its use.
+    const source = valid.map((id) => byId.get(id)!.chunk).map((c) => `${c.title}\n${c.section}\n${c.content}`);
+    if (unsupportedFigures(text, [question, ...source].join("\n")).length > 0) {
       figuresHeld++;
       continue;
     }

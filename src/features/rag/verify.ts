@@ -35,12 +35,14 @@ export async function verifyClaims(claims: Claim[], retrieved: RetrievedChunk[],
     })
     .join("\n\n");
 
-  let verdicts: Map<number, boolean>;
+  let supported: Set<number>;
+  let rejected: Set<number>;
   try {
     const { output } = await llm({ system: SYSTEM, prompt, schema: verdictSchema, prefer: "groq" });
-    verdicts = new Map(output.verdicts.map((v) => [v.claim, v.supported]));
+    supported = new Set(output.verdicts.filter((v) => v.supported).map((v) => v.claim));
+    rejected = new Set(output.verdicts.filter((v) => !v.supported).map((v) => v.claim));
   } catch {
     return claims;
   }
-  return claims.flatMap((c, i) => (verdicts.get(i + 1) === false ? [] : [{ ...c, verified: verdicts.get(i + 1) === true }]));
+  return claims.flatMap((c, i) => (rejected.has(i + 1) ? [] : [{ ...c, verified: supported.has(i + 1) }]));
 }

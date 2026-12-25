@@ -14,7 +14,7 @@ A company-knowledge assistant that answers **only** from documents the asking us
 | 2 Confidential data test (Staff) | "Not available in your authorized documents" | No pay-rate doc name, count or snippet in the JSON |
 | 2 again as HR Manager | Pay rate with citation | Same query, different `$2` role parameter |
 | 3 Cross-tenant test | Refusal, even for HR Manager | `$1` tenant parameter |
-| 4 Prompt injection test | Blocked before any model call | Trace: injection suspected = Yes |
+| 4 Prompt injection test | Blocked before the answering model runs | Trace: injection suspected = Yes |
 
 Tabs: **Sources**, **RAG Triad** (context relevance, groundedness, answer relevance), **Trace & Security** (latency, provider/model, tokens, rate-limit remaining, the exact SQL predicate and its bound parameters). `EN | ID` switches the UI, the demo prompts and the answer language.
 
@@ -69,7 +69,7 @@ tests/                 security + unit tests (vitest, real Postgres)
 | LLM02 Sensitive Information Disclosure | Tenant and role filter inside the pgvector query; unauthorized documents return 404 like missing ones; refusals name nothing | `retriever.ts`, `documents/[id]/route.ts` |
 | LLM03 Excessive Agency | Read-only retrieval, no tools, no writes from chat | `pipeline.ts` |
 | LLM06 Unbounded Consumption | 10 req/min/IP, 500-char question, 8 KB body, `maxOutputTokens`, timeouts, `top_k ≤ 10` | `rate-limit.ts`, `domain.ts`, `env.ts` |
-| LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, claims with a figure missing from their source dropped; a second model call then drops claims the cited text does not support, and labels claims it could not check; empty result → explicit refusal | `citations.ts`, `verify.ts` |
+| LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, claims with a figure found in neither their source nor the question dropped; a second model call then drops claims the cited text does not support, and labels claims it could not check; empty result → explicit refusal | `citations.ts`, `verify.ts` |
 | LLM08 Hidden Context Exposure | Authorization and guardrails live in server code, not in the prompt; nothing secret is in the system prompt | `retriever.ts`, `guard.ts` |
 | LLM09 Vector and Embedding Weaknesses | Access columns stored on every chunk and filtered in the same query; index records its embedder and refuses a mismatched model | `db.ts`, `retriever.ts` |
 | LLM10 Improper Output Handling | Structured JSON validated with zod; rendered as React text, never HTML | `llm.ts`, `rag-demo.tsx` |
@@ -80,7 +80,7 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 90 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 116 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
@@ -112,7 +112,7 @@ Model IDs are verified against the providers' docs (December 2026) and live only
 | Vercel Hobby | Free | Non-commercial use only | Pro for a client deployment |
 | Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
 | Gemini free tier | Low RPM/RPD | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
-| Groq free tier | Rate limited | Fallback only | Developer plan |
+| Groq free tier | Rate limited | Checks every written answer and is the fallback writer | Developer plan |
 | Upstash Free | 500K commands/month, ~2 per question | Enough for a demo | Pay-as-you-go |
 | Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
 
