@@ -4,3 +4,4 @@
 - **2026-12-24: Open the demo on the Australian tenant.** The demo is aimed at Australian businesses, and the other tenants stay one click away.
 - **2026-12-24: Use an electrical contractor.** Field crews need procedures quickly while pay rates must stay private, which shows both halves of the product in one business.
 - **2026-12-24: Test every scenario button.** The buttons are the first thing visitors try, so each one is checked for each tenant, language and role in the keyless mode.
+- **2026-12-25: Show no contact details on the demo page, and no link to this repository.** Upwork does not allow contact details on [sites linked from a portfolio](https://support.upwork.com/hc/en-us/articles/360016144974-How-to-enhance-your-freelancer-profile), and the README here shows an email address.

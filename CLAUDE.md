@@ -11,5 +11,6 @@
 - Tenant and role access is enforced in SQL (`src/features/rag/retriever.ts`), never in the prompt.
 - Companies, people and figures in `seed/docs` are fictional. Check a new company name against real businesses first.
 - A new tenant needs: an entry in `TENANTS` (`domain.ts`) and `seed/docs/tenants.json`, its documents, a short label in `rag-demo.tsx`, demo prompts in both languages, and isolation tests.
+- Keep email addresses, phone numbers and outside links off the demo page.
 - Never print, copy or commit values from `.env.local`.
 - Record technical decisions in `docs/decisions.md`, one or two sentences each.
