@@ -1,5 +1,2 @@
-/** Who built the demo. No email or phone here: see docs/decisions.md. */
-export const AUTHOR = {
-  name: "Daffa Adsya",
-  repo: "https://github.com/EmperorUltron/grounded-rag",
-} as const;
+/** Who built the demo. No contact details or links to them: see docs/decisions.md. */
+export const AUTHOR_NAME = "Daffa Adsya";
