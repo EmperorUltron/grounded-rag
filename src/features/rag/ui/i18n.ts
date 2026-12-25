@@ -57,12 +57,12 @@ export function demoPrompts(lang: Lang, tenant: TenantId): DemoPrompt[] {
 
 const en = {
   product: "Staff Policy Assistant",
-  tagline: "Answers from your own policies, only the ones each person may read, with the source shown.",
+  tagline: "Answers from your own policies, with the source shown.",
   tenant: "Company",
   role: "Role",
   roles: { staff: "Staff", hr_manager: "HR Manager" } satisfies Record<Role, string>,
   readOnly: "Read-only",
-  roleNote: "This switch is for the demo. In a real app, each person's login sets what they can see.",
+  roleNote: "The Staff / HR Manager switch is only for this demo. In a real app, each person's login sets what they can see.",
   language: "Language",
   tryIt: "Try an example",
   promptKinds: {
@@ -148,12 +148,12 @@ export type Dict = typeof en;
 
 const id: Dict = {
   ...en,
-  tagline: "Menjawab dari kebijakan perusahaan sendiri, hanya yang boleh dibaca tiap orang, lengkap dengan sumbernya.",
+  tagline: "Jawaban dari kebijakan perusahaan sendiri, lengkap dengan sumbernya.",
   tenant: "Perusahaan",
   role: "Peran",
   roles: { staff: "Staf", hr_manager: "Manajer HR" },
   readOnly: "Hanya baca",
-  roleNote: "Tombol peran ini untuk demo. Di aplikasi sebenarnya, login tiap orang menentukan apa yang bisa dilihat.",
+  roleNote: "Tombol Staf / Manajer HR hanya untuk demo ini. Di aplikasi sebenarnya, login tiap orang menentukan apa yang bisa dilihat.",
   language: "Bahasa",
   tryIt: "Coba contoh",
   promptKinds: {
