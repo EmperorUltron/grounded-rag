@@ -5,11 +5,16 @@ import { contentTerms } from "./text";
 
 export type EmbedPurpose = "document" | "query";
 
+export interface EmbedOptions {
+  maxRetries?: number;
+  timeoutMs?: number;
+}
+
 export interface Embedder {
   /** Stored in index_meta; the query side must match the indexing side. */
   readonly id: string;
   readonly dim: number;
-  embed(texts: string[], purpose: EmbedPurpose): Promise<number[][]>;
+  embed(texts: string[], purpose: EmbedPurpose, options?: EmbedOptions): Promise<number[][]>;
 }
 
 function l2normalize(v: number[]): number[] {
@@ -31,7 +36,7 @@ class GeminiEmbedder implements Embedder {
     this.id = `gemini:${model}:${dim}`;
   }
 
-  async embed(texts: string[], purpose: EmbedPurpose): Promise<number[][]> {
+  async embed(texts: string[], purpose: EmbedPurpose, { maxRetries = 2, timeoutMs = env().LLM_TIMEOUT_MS * 2 }: EmbedOptions = {}): Promise<number[][]> {
     const google = createGoogleGenerativeAI({ apiKey: this.apiKey });
     const model = google.embedding(this.model);
     const providerOptions = {
@@ -40,12 +45,12 @@ class GeminiEmbedder implements Embedder {
         taskType: purpose === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
       } satisfies GoogleEmbeddingModelOptions,
     };
-    const abortSignal = AbortSignal.timeout(env().LLM_TIMEOUT_MS * 2);
+    const abortSignal = AbortSignal.timeout(timeoutMs);
     if (texts.length === 1) {
-      const { embedding } = await embed({ model, value: texts[0], providerOptions, abortSignal });
+      const { embedding } = await embed({ model, value: texts[0], providerOptions, abortSignal, maxRetries });
       return [l2normalize(embedding)];
     }
-    const { embeddings } = await embedMany({ model, values: texts, providerOptions, abortSignal, maxParallelCalls: 2 });
+    const { embeddings } = await embedMany({ model, values: texts, providerOptions, abortSignal, maxRetries, maxParallelCalls: 2 });
     // Truncated gemini-embedding-001 vectors are not unit length: normalize for cosine.
     return embeddings.map(l2normalize);
   }

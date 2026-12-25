@@ -10,3 +10,9 @@
 - **2026-12-26: If the claim check is unavailable, show the answer with a "Not double-checked" label.** The free model tiers run out easily, and refusing every answer then would hide correct ones.
 - **2026-12-26: Move the scenario buttons next to the question box after the first question.** The newest answer then has room at the top of the chat, and the next scenario stays one click away.
 - **2026-12-26: Tell the model that the rule itself answers "can I skip this rule?".** Once the block was gone, the model still refused such questions because no passage talks about skipping, although staff need the rule most at that moment.
+- **2026-12-26: Search by keyword when the question cannot be embedded.** The embedding model was the only part without a backup, so an empty free quota failed every question. Postgres full-text search needs no new service and uses the same access predicate.
+- **2026-12-26: Score answers with the vectors already stored.** Cited passages were embedded again for every answer; reusing them cuts the embedding calls per answer from three to two.
+- **2026-12-26: Retry only on the last provider.** Switching to the other model is faster than waiting for a rate limit to pass.
+- **2026-12-26: Show a fixed sentence when an answer is partial.** The model only sets a yes/no flag, because a free-text note about what is missing would be a claim without a source.
+- **2026-12-26: Return no passages with a "not in the documents" refusal.** Five loosely related passages under a refusal looked like evidence.
+- **2026-12-26: Name the demo after the offer and keep technical terms in one tab.** Business owners decide on the purchase, and engineers still find the SQL, scores and models under "Technical details".

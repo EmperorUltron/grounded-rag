@@ -23,13 +23,7 @@ interface Turn {
   error?: string;
 }
 
-type Tab = "sources" | "metrics" | "trace";
-
-const TENANT_SHORT: Record<TenantId, string> = {
-  "coolamon-ridge": "Tenant A",
-  "nusantara-digital": "Tenant B",
-  "klinik-sehat-prima": "Tenant C",
-};
+type Tab = "sources" | "details";
 
 export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const [lang, setLang] = useState<Lang>("en");
@@ -153,12 +147,12 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
           </div>
         </div>
         <div className="border-t border-slate-100 bg-slate-50/60">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-2 px-4 py-2 text-xs sm:px-6">
-            <Lock className="h-3.5 w-3.5 text-teal-700" aria-hidden />
-            <span className="font-medium text-slate-700" data-testid="scope-badge">
-              {TENANT_SHORT[tenant]} • {t.roles[role]} • {t.readOnly}
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs sm:px-6">
+            <span className="flex items-center gap-2 font-medium text-slate-700" data-testid="scope-badge">
+              <Lock className="h-3.5 w-3.5 text-teal-700" aria-hidden />
+              {TENANTS[tenant]} • {t.roles[role]} • {t.readOnly}
             </span>
-            <span className="truncate text-slate-500">· {TENANTS[tenant]}</span>
+            <span className="text-slate-600">{t.roleNote}</span>
           </div>
         </div>
       </header>
@@ -248,11 +242,8 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
                 <TabsTrigger value="sources" className="flex-1 sm:flex-none">
                   {t.tabs.sources}
                 </TabsTrigger>
-                <TabsTrigger value="metrics" className="flex-1 sm:flex-none">
-                  {t.tabs.metrics}
-                </TabsTrigger>
-                <TabsTrigger value="trace" className="flex-1 sm:flex-none">
-                  {t.tabs.trace}
+                <TabsTrigger value="details" className="flex-1 sm:flex-none">
+                  {t.tabs.details}
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -260,11 +251,9 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
               <TabsContent value="sources">
                 <SourcesPanel turn={current} activeRef={activeRef} t={t} />
               </TabsContent>
-              <TabsContent value="metrics">
-                <MetricsPanel response={current?.response} t={t} />
-              </TabsContent>
-              <TabsContent value="trace">
+              <TabsContent value="details" className="space-y-6">
                 <TracePanel response={current?.response} t={t} />
+                <MetricsPanel response={current?.response} t={t} />
               </TabsContent>
             </div>
           </Tabs>
@@ -303,7 +292,7 @@ function TurnView({
         </div>
       </div>
       <div className="text-[11px] text-slate-400">
-        {TENANT_SHORT[turn.tenant]} • {t.roles[turn.role]}
+        {TENANTS[turn.tenant]} • {t.roles[turn.role]}
       </div>
       {turn.state === "pending" && (
         <p className="flex items-center gap-2 text-sm text-slate-500" role="status">
@@ -317,19 +306,11 @@ function TurnView({
       )}
       {r && (
         <div className="space-y-2">
-          {r.trace.mode === "extractive" ? (
+          {r.status === "answered" && (r.trace.mode === "extractive" || r.trace.fallbackReason) ? (
             <Badge variant="info">
               <Zap className="h-3 w-3" aria-hidden />
-              {t.extractiveMode}
+              {r.trace.mode === "extractive" ? t.extractiveMode : t.backupModel}
             </Badge>
-          ) : r.trace.fallbackReason ? (
-            <Badge variant="warning">
-              <Zap className="h-3 w-3" aria-hidden />
-              {t.fallback(r.trace.fallbackReason)}
-            </Badge>
-          ) : null}
-          {r.trace.mode === "extractive" && r.trace.fallbackReason ? (
-            <Badge variant="warning">{t.fallback(r.trace.fallbackReason)}</Badge>
           ) : null}
 
           {r.status === "refused" && r.refusal ? (
@@ -370,6 +351,7 @@ function TurnView({
                   {c.support < 0.5 ? <span className="ml-1 text-[11px] text-amber-700">({t.weakSupport})</span> : null}
                 </p>
               ))}
+              {r.partial ? <p className="mt-2 text-xs text-amber-800">{t.partial}</p> : null}
               {r.trace.claimsHeld > 0 ? <p className="mt-2 text-xs text-amber-800">{t.claimsHeld(r.trace.claimsHeld)}</p> : null}
               <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">{t.checkSource}</p>
             </div>
@@ -382,7 +364,7 @@ function TurnView({
 
 function SourcesPanel({ turn, activeRef, t }: { turn: Turn | null; activeRef: number | null; t: Dict }) {
   const sources = turn?.response?.sources ?? [];
-  if (!turn || sources.length === 0) return <Empty text={t.noSources} />;
+  if (!turn || sources.length === 0) return <Empty text={turn?.response ? t.noSourcesForAnswer : t.noSources} />;
   const ordered = [...sources].sort((a, b) => Number(b.cited) - Number(a.cited) || a.ref - b.ref);
   return (
     <ul className="space-y-3">
@@ -428,13 +410,6 @@ function SourceCard({ source: s, turn, active, t }: { source: SourceChunk; turn:
         </div>
         <Badge variant={s.cited ? "success" : "default"}>{s.cited ? t.cited : t.retrievedOnly}</Badge>
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <span className="text-[11px] text-slate-500">{t.similarity}</span>
-        <div className="h-1.5 flex-1 rounded-full bg-slate-100">
-          <div className="h-1.5 rounded-full bg-teal-600" style={{ width: `${Math.max(2, Math.min(100, s.similarity * 100))}%` }} />
-        </div>
-        <span className="font-mono text-[11px] text-slate-600">{s.similarity.toFixed(3)}</span>
-      </div>
       <p className={cn("mt-2 rounded-md p-2.5 text-sm leading-relaxed", active ? "bg-teal-100/70 text-slate-900" : "bg-slate-50 text-slate-700")}>
         {s.content}
       </p>
@@ -456,7 +431,7 @@ function SourceCard({ source: s, turn, active, t }: { source: SourceChunk; turn:
 }
 
 function MetricsPanel({ response, t }: { response?: ChatResponse; t: Dict }) {
-  if (!response?.metrics) return <Empty text={t.metricsEmpty} />;
+  if (!response?.metrics) return null;
   const items = [
     ["contextRelevance", response.metrics.contextRelevance],
     ["groundedness", response.metrics.groundedness],
@@ -464,6 +439,7 @@ function MetricsPanel({ response, t }: { response?: ChatResponse; t: Dict }) {
   ] as const;
   return (
     <div className="space-y-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.metricsTitle}</p>
       {items.map(([key, m]) => (
         <div key={key} className="rounded-lg border border-slate-200 p-3.5" data-testid={`metric-${key}`}>
           <div className="flex items-baseline justify-between">
@@ -489,10 +465,13 @@ function TracePanel({ response, t }: { response?: ChatResponse; t: Dict }) {
   const tr = response.trace;
   const rows: [string, string][] = [
     [t.trace.latency, `${tr.latencyMs} ms`],
-    [t.trace.provider, `${tr.provider} · ${tr.model}`],
+    [t.trace.provider, tr.mode === "none" ? t.trace.noModel : `${tr.provider} · ${tr.model}`],
+    [t.trace.backupReason, tr.fallbackReason ?? "-"],
     [t.trace.tokens, `${tr.tokens.input} / ${tr.tokens.output}${tr.tokens.estimated ? ` (${t.trace.estimated})` : ""}`],
     [t.trace.rateLimit, `${tr.rateLimit.remaining}/${tr.rateLimit.limit} · ${tr.rateLimit.backend}`],
-    [t.trace.retrieved, `${tr.retrieved} (top_k ${tr.topK}, min ${tr.minSimilarity})`],
+    [t.trace.search, t.trace.searches[tr.search]],
+    [t.trace.retrieved, `${tr.retrieved} (top_k ${tr.topK}${tr.search === "semantic" ? `, min ${tr.minSimilarity}` : ""})`],
+    [t.trace.similarity, response.sources.map((s) => `[${s.ref}] ${s.similarity.toFixed(2)}`).join("  ") || "-"],
     [t.trace.embedder, tr.embedder],
     [t.trace.injection, tr.injectionSuspected ? t.trace.yes : t.trace.no],
     [t.trace.stripped, String(tr.invalidCitationsStripped)],

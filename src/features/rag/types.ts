@@ -34,14 +34,17 @@ export interface TriadMetrics {
 
 export interface ChatTrace {
   latencyMs: number;
-  mode: "llm" | "extractive";
-  provider: "gemini" | "groq" | "extractive";
+  /** "none" when the question was refused before any answer was written. */
+  mode: "llm" | "extractive" | "none";
+  provider: "gemini" | "groq" | "extractive" | "none";
   model: string;
   fallbackReason?: string;
   tokens: { input: number; output: number; estimated: boolean };
   rateLimit: { limit: number; remaining: number; backend: "upstash" | "memory" };
   sqlPredicate: string;
   sqlParams: { tenant: string; role: string };
+  /** "keyword" when the embedding model was unavailable; "none" when a blocked question was never searched. */
+  search: "semantic" | "keyword" | "none";
   topK: number;
   minSimilarity: number;
   retrieved: number;
@@ -57,6 +60,8 @@ export interface ChatTrace {
 export interface ChatResponse {
   status: "answered" | "refused";
   refusal?: RefusalReason;
+  /** The documents answer only part of the question. */
+  partial: boolean;
   claims: Claim[];
   sources: SourceChunk[];
   metrics: TriadMetrics | null;
