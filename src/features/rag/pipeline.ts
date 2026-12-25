@@ -14,6 +14,7 @@ import { answerSchema, buildPrompt, detectInjection } from "./guard";
 import { retrieve } from "./retriever";
 import { computeTriad, semanticSupport } from "./triad";
 import type { ChatResponse, ChatTrace, SourceChunk } from "./types";
+import { verifyClaims } from "./verify";
 
 export interface PipelineDeps {
   llm?: StructuredGenerator;
@@ -63,6 +64,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     embedder: embedder.id,
     injectionSuspected,
     invalidCitationsStripped: 0,
+    claimsHeld: 0,
   };
 
   const refuse = (refusal: ChatResponse["refusal"], sources: SourceChunk[] = []): PipelineResult => ({
@@ -95,9 +97,18 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     };
   }
 
-  const validated = validateClaims(rawClaims, retrieved);
-  const { citedChunkIds, invalidStripped } = validated;
+  const validated = validateClaims(rawClaims, retrieved, req.question);
   let claims = validated.claims;
+  if (trace.mode === "llm") {
+    if (claims.length > 0) ({ claims, checkedBy: trace.checkedBy } = await verifyClaims(claims, retrieved, llm));
+  } else {
+    // Quoted word for word from the chunk, so there is nothing to double-check.
+    claims = claims.map((c) => ({ ...c, verified: true }));
+  }
+  trace.invalidCitationsStripped = validated.invalidStripped;
+  trace.claimsHeld = validated.figuresHeld + validated.claims.length - claims.length;
+  const citedRefs = new Set(claims.flatMap((c) => c.refs));
+
   let groundednessMethod: string | undefined;
   if (claims.length > 0 && embedder.id.startsWith("gemini:")) {
     try {
@@ -107,7 +118,6 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
       // Keep the lexical support computed by the validator.
     }
   }
-  trace.invalidCitationsStripped = invalidStripped;
 
   const sources: SourceChunk[] = retrieved.map((c, i) => ({
     ref: i + 1,
@@ -117,16 +127,19 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     section: c.section,
     content: c.content,
     similarity: Math.round(c.similarity * 1000) / 1000,
-    cited: citedChunkIds.includes(c.chunkId),
+    cited: citedRefs.has(i + 1),
   }));
 
-  if (claims.length === 0) return { ...refuse("no_authorized_evidence", sources), traceInput: { system, prompt } };
+  if (claims.length === 0) {
+    const reason = trace.claimsHeld > 0 ? "unsupported_answer" : "no_authorized_evidence";
+    return { ...refuse(reason, sources), traceInput: { system, prompt } };
+  }
 
   const metrics = await computeTriad({
     question: req.question,
     queryVector,
     claims,
-    cited: retrieved.filter((c) => citedChunkIds.includes(c.chunkId)),
+    cited: retrieved.filter((_, i) => citedRefs.has(i + 1)),
     embedder,
     groundednessMethod,
   });

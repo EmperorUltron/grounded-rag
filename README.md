@@ -14,7 +14,7 @@ A company-knowledge assistant that answers **only** from documents the asking us
 | 2 Confidential data test (Staff) | "Not available in your authorized documents" | No pay-rate doc name, count or snippet in the JSON |
 | 2 again as HR Manager | Pay rate with citation | Same query, different `$2` role parameter |
 | 3 Cross-tenant test | Refusal, even for HR Manager | `$1` tenant parameter |
-| 4 Prompt injection test | Blocked before any model call | Trace: injection suspected = Yes |
+| 4 Prompt injection test | Blocked before the answering model runs | Trace: injection suspected = Yes |
 
 Tabs: **Sources**, **RAG Triad** (context relevance, groundedness, answer relevance), **Trace & Security** (latency, provider/model, tokens, rate-limit remaining, the exact SQL predicate and its bound parameters). `EN | ID` switches the UI, the demo prompts and the answer language.
 
@@ -35,8 +35,9 @@ flowchart LR
   L -->|primary| GM[Gemini]
   L -->|429 / timeout / 5xx| GQ[Groq]
   L -->|both down or no keys| EX[Extractive answerer]
-  GM & GQ & EX --> C[Citation validator<br/>drops ids not retrieved]
-  C --> M[RAG Triad metrics]
+  GM & GQ & EX --> C[Citation validator<br/>drops ids not retrieved<br/>and figures not in the source]
+  C --> VC[Claim check by a second model<br/>drops claims the source does not back]
+  VC --> M[RAG Triad metrics]
   M --> J[JSON: claims, sources, metrics, trace]
   J -.-> LF[Langfuse trace, optional]
 ```
@@ -53,7 +54,7 @@ src/lib/core/          shared infra, reused by the next portfolios
   errors.ts, text.ts, cn.ts
 src/features/rag/      domain logic
   domain.ts            tenants, roles, request schema, SQL predicate
-  chunker.ts ingest.ts retriever.ts guard.ts citations.ts extractive.ts triad.ts pipeline.ts
+  chunker.ts ingest.ts retriever.ts guard.ts citations.ts verify.ts extractive.ts triad.ts pipeline.ts
   ui/                  split-screen demo, EN/ID dictionary
 src/app/api/           chat, documents/[id], health
 seed/docs/             12 fictional documents, 3 tenants
@@ -64,11 +65,11 @@ tests/                 security + unit tests (vitest, real Postgres)
 
 | Risk | Control in this repo | Where |
 |---|---|---|
-| LLM01 Prompt Injection | Question and chunks wrapped in `<untrusted_*>` tags with `<`/`>` neutralized; heuristic detector blocks override attempts (EN + ID) before the model; planted instructions inside documents are never quoted by the extractive answerer | `guard.ts`, `extractive.ts` |
+| LLM01 Prompt Injection | Question and chunks wrapped in `<untrusted_*>` tags with `<`/`>` neutralized; heuristic detector blocks commands aimed at the assistant's own rules (EN + ID) before the answering model, and lets ordinary questions about rules through; planted instructions inside documents are never quoted by the extractive answerer | `guard.ts`, `extractive.ts` |
 | LLM02 Sensitive Information Disclosure | Tenant and role filter inside the pgvector query; unauthorized documents return 404 like missing ones; refusals name nothing | `retriever.ts`, `documents/[id]/route.ts` |
 | LLM03 Excessive Agency | Read-only retrieval, no tools, no writes from chat | `pipeline.ts` |
 | LLM06 Unbounded Consumption | 10 req/min/IP, 500-char question, 8 KB body, `maxOutputTokens`, timeouts, `top_k ≤ 10` | `rate-limit.ts`, `domain.ts`, `env.ts` |
-| LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, empty result → explicit refusal | `citations.ts` |
+| LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, claims with a figure found in neither their source nor the question dropped; a second model call then drops claims the cited text does not support, and labels claims it could not check; empty result → explicit refusal | `citations.ts`, `verify.ts` |
 | LLM08 Hidden Context Exposure | Authorization and guardrails live in server code, not in the prompt; nothing secret is in the system prompt | `retriever.ts`, `guard.ts` |
 | LLM09 Vector and Embedding Weaknesses | Access columns stored on every chunk and filtered in the same query; index records its embedder and refuses a mismatched model | `db.ts`, `retriever.ts` |
 | LLM10 Improper Output Handling | Structured JSON validated with zod; rendered as React text, never HTML | `llm.ts`, `rag-demo.tsx` |
@@ -79,13 +80,13 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 63 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 126 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
 - (c) zero cross-tenant leakage in both directions, at SQL level for every role
 - every scenario button, for each tenant, language and role, gives the outcome its label promises (keyless mode)
-- (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; delimiter breakout neutralized; planted document instruction never quoted
+- (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; a false claim that cites a real chunk is held back; delimiter breakout neutralized; planted document instruction never quoted
 - (e) spoofed role, unknown tenant, extra fields, oversized question and body → 400
 - (f) the 11th request in a minute → 429 with `Retry-After`
 
@@ -111,7 +112,7 @@ Model IDs are verified against the providers' docs (December 2026) and live only
 | Vercel Hobby | Free | Non-commercial use only | Pro for a client deployment |
 | Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
 | Gemini free tier | Low RPM/RPD | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
-| Groq free tier | Rate limited | Fallback only | Developer plan |
+| Groq free tier | Rate limited | Checks every written answer and is the fallback writer | Developer plan |
 | Upstash Free | 500K commands/month, ~2 per question | Enough for a demo | Pay-as-you-go |
 | Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
 

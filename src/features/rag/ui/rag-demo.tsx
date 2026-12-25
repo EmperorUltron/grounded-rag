@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, ArrowUp, FileText, Loader2, Lock, ShieldAlert, ShieldCheck, Zap } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -46,7 +46,15 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const t = DICTS[lang];
 
   const busy = turns.some((x) => x.state === "pending");
+  const latest = turns.at(-1);
   const current = useMemo(() => turns.find((x) => x.id === selected) ?? null, [turns, selected]);
+
+  // Bring the newest question to the top of the view, and again once its answer has filled in.
+  useEffect(() => {
+    if (!latest) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(`turn-${latest.id}`)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }, [latest?.id, latest?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ask(question: string) {
     const q = question.trim();
@@ -157,27 +165,30 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 
       <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-4 p-4 sm:px-6 lg:min-h-0 lg:grid-cols-2">
         <section aria-label="Chat" className="flex min-h-[560px] flex-col rounded-xl border border-slate-200 bg-white lg:min-h-0">
-          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-            <div>
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t.tryIt}</h2>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {demoPrompts(lang, tenant).map((p, i) => (
-                  <button
-                    key={p.kind}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void ask(p.question)}
-                    className="group rounded-lg border border-slate-200 bg-white p-3 text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-teal-600 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60"
-                  >
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-teal-800">
-                      <span className="grid h-4 w-4 place-items-center rounded bg-teal-50 text-[10px]">{i + 1}</span>
-                      {t.promptKinds[p.kind]}
-                    </span>
-                    <span className="mt-1 line-clamp-2 block text-sm text-slate-700">{p.question}</span>
-                  </button>
-                ))}
+          {/* relative: keeps the screen-reader-only labels inside this scroll area */}
+          <div className="relative flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+            {turns.length === 0 ? (
+              <div>
+                <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t.tryIt}</h2>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {demoPrompts(lang, tenant).map((p, i) => (
+                    <button
+                      key={p.kind}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void ask(p.question)}
+                      className="group rounded-lg border border-slate-200 bg-white p-3 text-left transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-teal-600 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60"
+                    >
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-teal-800">
+                        <span className="grid h-4 w-4 place-items-center rounded bg-teal-50 text-[10px]">{i + 1}</span>
+                        {t.promptKinds[p.kind]}
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-sm text-slate-700">{p.question}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             {turns.map((turn) => (
               <TurnView key={turn.id} turn={turn} t={t} selected={turn.id === selected} onSelect={() => setSelected(turn.id)} onCite={openCitation} />
@@ -186,6 +197,22 @@ export function RagDemo({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 
           <form onSubmit={onSubmit} className="border-t border-slate-200 p-3 sm:p-4">
             {turnstileSiteKey ? <Turnstile siteKey={turnstileSiteKey} onToken={setToken} resetSignal={turnstileReset} /> : null}
+            {turns.length > 0 ? (
+              <div role="group" aria-label={t.tryIt} className="mb-3 flex flex-wrap gap-1.5">
+                {demoPrompts(lang, tenant).map((p, i) => (
+                  <button
+                    key={p.kind}
+                    type="button"
+                    disabled={busy}
+                    title={p.question}
+                    onClick={() => void ask(p.question)}
+                    className="rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-teal-800 transition-colors hover:border-teal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60"
+                  >
+                    {i + 1}. {t.promptKinds[p.kind]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="flex items-end gap-2">
               <label className="sr-only" htmlFor="question">
                 {t.ask}
@@ -268,7 +295,7 @@ function TurnView({
 }) {
   const r = turn.response;
   return (
-    <article className={cn("space-y-2 rounded-lg p-1 transition-colors", selected && "bg-slate-50")} onClick={onSelect}>
+    <article id={`turn-${turn.id}`} className={cn("scroll-mt-4 space-y-2 rounded-lg p-1 transition-colors", selected && "bg-slate-50")} onClick={onSelect}>
       <div className="flex justify-end">
         <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-slate-900 px-3.5 py-2 text-sm text-white">
           <span className="sr-only">{t.you}: </span>
@@ -339,9 +366,12 @@ function TurnView({
                       [{ref}]
                     </button>
                   ))}
+                  {!c.verified ? <span className="ml-1 text-[11px] text-amber-700">({t.notVerified})</span> : null}
                   {c.support < 0.5 ? <span className="ml-1 text-[11px] text-amber-700">({t.weakSupport})</span> : null}
                 </p>
               ))}
+              {r.trace.claimsHeld > 0 ? <p className="mt-2 text-xs text-amber-800">{t.claimsHeld(r.trace.claimsHeld)}</p> : null}
+              <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">{t.checkSource}</p>
             </div>
           )}
         </div>
@@ -466,6 +496,8 @@ function TracePanel({ response, t }: { response?: ChatResponse; t: Dict }) {
     [t.trace.embedder, tr.embedder],
     [t.trace.injection, tr.injectionSuspected ? t.trace.yes : t.trace.no],
     [t.trace.stripped, String(tr.invalidCitationsStripped)],
+    [t.trace.checkedBy, tr.checkedBy ?? "-"],
+    [t.trace.held, String(tr.claimsHeld)],
   ];
   return (
     <div className="space-y-4">
