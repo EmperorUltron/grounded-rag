@@ -349,7 +349,7 @@ function TurnView({
                   ))}
                   {!c.verified ? <span className="ml-1 text-[11px] text-amber-700">({t.notVerified})</span> : null}
                   {/* Shared words say little about a translated claim, so only a score by meaning earns the label. */}
-                  {r.trace.search === "semantic" && c.support < 0.5 ? <span className="ml-1 text-[11px] text-amber-700">({t.weakSupport})</span> : null}
+                  {r.trace.supportByMeaning && c.support < 0.5 ? <span className="ml-1 text-[11px] text-amber-700">({t.weakSupport})</span> : null}
                 </p>
               ))}
               {r.partial ? <p className="mt-2 text-xs text-amber-800">{t.partial}</p> : null}

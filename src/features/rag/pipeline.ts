@@ -13,7 +13,7 @@ import { extractiveAnswer } from "./extractive";
 import { answerSchema, buildPrompt, detectInjection } from "./guard";
 import { retrieve, retrieveByKeyword, type RetrievedChunk } from "./retriever";
 import { scoreAnswer } from "./triad";
-import type { ChatResponse, ChatTrace, SourceChunk } from "./types";
+import type { ChatResponse, ChatTrace, RefusalReason, SourceChunk } from "./types";
 import { verifyClaims } from "./verify";
 
 export interface PipelineDeps {
@@ -61,6 +61,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     injectionSuspected,
     invalidCitationsStripped: 0,
     claimsHeld: 0,
+    supportByMeaning: false,
   };
 
   const refuse = (refusal: ChatResponse["refusal"], sources: SourceChunk[] = []): PipelineResult => ({
@@ -85,7 +86,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   trace.search = queryVector ? "semantic" : "keyword";
   trace.retrieved = retrieved.length;
   // Keyword search misses synonyms, so it cannot claim that the documents have no answer.
-  const noEvidence = queryVector ? "no_authorized_evidence" : "limited_search";
+  let noEvidence: RefusalReason = queryVector ? "no_authorized_evidence" : "limited_service";
   if (retrieved.length === 0) return refuse(noEvidence);
 
   const { system, prompt } = buildPrompt(req.question, retrieved, req.lang);
@@ -106,7 +107,11 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
     trace.mode = "extractive";
     trace.provider = "extractive";
     trace.model = "deterministic-extractive-v1";
-    if (err instanceof LlmUnavailableError) trace.fallbackReason = err.reasons.join(", ");
+    if (err instanceof LlmUnavailableError) {
+      trace.fallbackReason = err.reasons.join(", ");
+      // Quoting only finds sentences that share the question's words, so a miss proves nothing either.
+      noEvidence = "limited_service";
+    }
     trace.tokens = {
       input: estimateTokens(system + prompt),
       output: estimateTokens(rawClaims.map((c) => c.text).join(" ")),
@@ -144,6 +149,7 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   }
 
   const scored = await scoreAnswer({ question: req.question, queryVector, claims, retrieved, embedder });
+  trace.supportByMeaning = scored.supportByMeaning;
 
   return {
     response: { status: "answered", partial, claims: scored.claims, sources, metrics: scored.metrics, trace: { ...trace, latencyMs: Date.now() - started } },

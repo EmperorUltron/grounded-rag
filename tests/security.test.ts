@@ -287,12 +287,22 @@ describe("when the embedding model is out of quota", () => {
     expect(rows.map((r) => r.documentId)).toContain("cre-depot-memo");
   });
 
-  it("says the search was limited instead of claiming that no document answers", async () => {
+  it("keyword search that finds nothing does not claim that no document answers", async () => {
     const { response } = await answerQuestion(
       { tenant: "coolamon-ridge", role: "staff", lang: "id", question: "Kapan usaha tutup saat Natal?" },
       { llm: noModel, embedder: down, rateLimit },
     );
-    expect(response.refusal).toBe("limited_search");
+    expect(response.refusal).toBe("limited_service");
+  });
+
+  it("passages found but not quotable without a model: does not claim that no document answers", async () => {
+    // The leave policy says "closes" and "shutdown", so the word-matching quote step misses it.
+    const req = { tenant: "coolamon-ridge", role: "staff", lang: "en", question: "When do we close for Christmas?" } as const;
+    for (const using of [embedder, down]) {
+      const { response } = await answerQuestion(req, { llm: noModel, embedder: using, rateLimit });
+      expect(response.trace.retrieved).toBeGreaterThan(0);
+      expect(response.refusal).toBe("limited_service");
+    }
   });
 
   it("finds nothing, rather than failing, when the question has no searchable word", async () => {
@@ -342,7 +352,7 @@ describe("model calls per question", () => {
     const gemini: Embedder = { id: "gemini:mock:3", dim: 3, embed: async (texts) => (calls.push(texts), [[1, 0, 0], [1, 0, 0], [0, 1, 0]]) };
     const claim = (text: string, ref: number) => ({ text, refs: [ref], support: 0, verified: true });
     const passage = (embedding: number[]) => ({ chunkId: "x", documentId: "x", title: "T", section: "S", content: "", similarity: 0.6, embedding });
-    const { claims, metrics } = await scoreAnswer({
+    const { claims, metrics, supportByMeaning } = await scoreAnswer({
       question: "q",
       queryVector: [1, 0, 0],
       claims: [claim("one", 2), claim("two", 1)],
@@ -351,6 +361,7 @@ describe("model calls per question", () => {
     });
     expect(claims.map((c) => c.support)).toEqual([1, 0.6]);
     expect(metrics.answerRelevance.value).toBe(1);
+    expect(supportByMeaning).toBe(true);
     expect(calls).toEqual([["one two", "one", "two"]]);
   });
 

@@ -23,12 +23,13 @@ export async function scoreAnswer(args: {
   claims: Claim[];
   retrieved: RetrievedChunk[];
   embedder: Embedder;
-}): Promise<{ claims: Claim[]; metrics: TriadMetrics }> {
+}): Promise<{ claims: Claim[]; metrics: TriadMetrics; supportByMeaning: boolean }> {
   const { question, queryVector, retrieved, embedder } = args;
   let { claims } = args;
   const answerText = claims.map((c) => c.text).join(" ");
   const citedRefs = [...new Set(claims.flatMap((c) => c.refs))];
 
+  let supportByMeaning = false;
   let groundednessMethod = "mean claim-term coverage by cited chunks";
   let answerRelevance = termCoverage(contentTerms(question, { translate: true }), contentTerms(answerText));
   let answerMethod = "query-term coverage of the answer (embedding unavailable)";
@@ -44,6 +45,7 @@ export async function scoreAnswer(args: {
       if (semantic) {
         const claimVectors = rest.length ? rest : [answerVector];
         claims = claims.map((c, i) => ({ ...c, support: round(Math.max(...c.refs.map((r) => cosine(claimVectors[i], retrieved[r - 1].embedding ?? [])))) }));
+        supportByMeaning = true;
         groundednessMethod = `mean max cosine(claim, cited chunk) with ${embedder.id}`;
       }
     } catch {
@@ -53,6 +55,7 @@ export async function scoreAnswer(args: {
 
   return {
     claims,
+    supportByMeaning,
     metrics: {
       contextRelevance: {
         value: round(mean(citedRefs.map((r) => retrieved[r - 1].similarity))),

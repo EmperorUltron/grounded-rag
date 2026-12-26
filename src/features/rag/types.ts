@@ -19,7 +19,7 @@ export interface Claim {
   verified: boolean;
 }
 
-export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer" | "limited_search";
+export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer" | "limited_service";
 
 export interface Metric {
   value: number;
@@ -53,6 +53,8 @@ export interface ChatTrace {
   invalidCitationsStripped: number;
   /** Claims not shown because their cited chunks do not back them up. */
   claimsHeld: number;
+  /** Claim support was scored with embeddings; false when it is only a count of shared words. */
+  supportByMeaning: boolean;
   /** Provider and model that checked the claims; unset when no check ran. */
   checkedBy?: string;
 }

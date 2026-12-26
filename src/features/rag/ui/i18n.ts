@@ -89,9 +89,9 @@ const en = {
       title: "Answer held back",
       body: "The draft answer said something its sources do not back up, so it is not shown. Read the closest passages in the Sources tab, or ask in another way.",
     },
-    limited_search: {
-      title: "No answer found with limited search",
-      body: "The full search is unavailable right now, so an answer may have been missed. Try again later, or use the words your policy uses.",
+    limited_service: {
+      title: "No answer found right now",
+      body: "Part of the service is unavailable, so an answer may have been missed. Try again later, or use the words your policy uses.",
     },
   } satisfies Record<RefusalReason, { title: string; body: string }>,
   backupModel: "Answered by the backup AI model",
@@ -184,9 +184,9 @@ const id: Dict = {
       title: "Jawaban ditahan",
       body: "Draf jawabannya memuat hal yang tidak didukung sumbernya, jadi tidak ditampilkan. Baca kutipan terdekat di tab Sumber, atau tanyakan dengan cara lain.",
     },
-    limited_search: {
-      title: "Tidak ditemukan dengan pencarian terbatas",
-      body: "Pencarian lengkap sedang tidak tersedia, jadi jawabannya mungkin terlewat. Coba lagi nanti, atau pakai kata yang ada di dokumen kebijakan.",
+    limited_service: {
+      title: "Jawaban belum ditemukan",
+      body: "Sebagian layanan sedang tidak tersedia, jadi jawabannya mungkin terlewat. Coba lagi nanti, atau pakai kata yang ada di dokumen kebijakan.",
     },
   },
   backupModel: "Dijawab oleh model AI cadangan",
