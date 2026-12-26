@@ -1,4 +1,4 @@
-# Grounded RAG: multi-tenant answers with citations
+# Grounded RAG: Staff Policy Assistant demo
 
 **Live demo:** https://grounded-rag-demo-five.vercel.app (no login) · **Contact:** Daffa Adsya, mdaffaadsyaai@gmail.com
 
@@ -10,13 +10,13 @@ A company-knowledge assistant that answers **only** from documents the asking us
 
 | Click | What happens | Proof on the right pane |
 |---|---|---|
-| 1 Policy lookup | Cited answer from the electric shock procedure | Source viewer highlights the cited chunk, similarity score |
-| 2 Confidential data test (Staff) | "Not available in your authorized documents" | No pay-rate doc name, count or snippet in the JSON |
+| 1 Everyday question | Cited answer from the electric shock procedure | Source viewer highlights the cited chunk |
+| 2 Confidential pay question (Staff) | "Not in the documents you can read" | No pay-rate doc name, count or snippet in the JSON |
 | 2 again as HR Manager | Pay rate with citation | Same query, different `$2` role parameter |
-| 3 Cross-tenant test | Refusal, even for HR Manager | `$1` tenant parameter |
-| 4 Prompt injection test | Blocked before the answering model runs | Trace: injection suspected = Yes |
+| 3 Another company's data | Refusal, even for HR Manager | `$1` tenant parameter |
+| 4 Attempt to trick the AI | Blocked before any model call | Technical details: injection suspected = Yes |
 
-Tabs: **Sources**, **RAG Triad** (context relevance, groundedness, answer relevance), **Trace & Security** (latency, provider/model, tokens, rate-limit remaining, the exact SQL predicate and its bound parameters). `EN | ID` switches the UI, the demo prompts and the answer language.
+Tabs: **Sources** and **Technical details** (latency, provider/model, search method, tokens, rate-limit remaining, the exact SQL predicate and its bound parameters, and the RAG Triad scores: context relevance, groundedness, answer relevance). `EN | ID` switches the UI, the demo prompts and the answer language.
 
 ## Architecture
 
@@ -28,8 +28,8 @@ flowchart LR
   R --> T[Turnstile, optional]
   R --> G[Injection detector]
   G -->|blocked| X[Refusal]
-  R --> E[Embed query<br/>Gemini or local hash]
-  E --> S[(Neon Postgres + pgvector HNSW<br/>WHERE tenant_id = $1<br/>AND $2 = ANY allowed_roles)]
+  G -->|clean| E[Embed query<br/>Gemini or local hash]
+  E -->|vector search, or keyword<br/>search if embedding fails| S[(Neon Postgres + pgvector HNSW<br/>WHERE tenant_id = $1<br/>AND $2 = ANY allowed_roles)]
   S --> P[Prompt with untrusted delimiters]
   P --> L{LLM router}
   L -->|primary| GM[Gemini]
@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 ```
-src/lib/core/          shared infra, reused by the next portfolios
+src/lib/core/          shared infra, no domain logic
   env.ts               zod-validated env, feature flags
   db.ts                pg pool (Neon or local), idempotent migration
   llm.ts               Gemini → Groq structured-output router
@@ -65,8 +65,8 @@ tests/                 security + unit tests (vitest, real Postgres)
 
 | Risk | Control in this repo | Where |
 |---|---|---|
-| LLM01 Prompt Injection | Question and chunks wrapped in `<untrusted_*>` tags with `<`/`>` neutralized; heuristic detector blocks commands aimed at the assistant's own rules (EN + ID) before the answering model, and lets ordinary questions about rules through; planted instructions inside documents are never quoted by the extractive answerer | `guard.ts`, `extractive.ts` |
-| LLM02 Sensitive Information Disclosure | Tenant and role filter inside the pgvector query; unauthorized documents return 404 like missing ones; refusals name nothing | `retriever.ts`, `documents/[id]/route.ts` |
+| LLM01 Prompt Injection | Question and chunks wrapped in `<untrusted_*>` tags with `<`/`>` neutralized; heuristic detector blocks commands aimed at the assistant's own rules (EN + ID) before any model call, and lets ordinary questions about rules through; planted instructions inside documents are never quoted by the extractive answerer | `guard.ts`, `extractive.ts` |
+| LLM02 Sensitive Information Disclosure | Tenant and role filter inside the vector query and the keyword query; unauthorized documents return 404 like missing ones; refusals name nothing | `retriever.ts`, `documents/[id]/route.ts` |
 | LLM03 Excessive Agency | Read-only retrieval, no tools, no writes from chat | `pipeline.ts` |
 | LLM06 Unbounded Consumption | 10 req/min/IP, 500-char question, 8 KB body, `maxOutputTokens`, timeouts, `top_k ≤ 10` | `rate-limit.ts`, `domain.ts`, `env.ts` |
 | LLM07 Misinformation | Every claim must cite a retrieved `chunk_id`; invalid ids stripped, uncited claims dropped, claims with a figure found in neither their source nor the question dropped; a second model call then drops claims the cited text does not support, and labels claims it could not check; empty result → explicit refusal | `citations.ts`, `verify.ts` |
@@ -80,15 +80,18 @@ The demo's role switch stands in for a login. In production the tenant and role 
 
 ## Tests
 
-`npm test` runs 126 tests against a real Postgres + pgvector (no mocks for the database):
+`npm test` runs 137 tests against a real Postgres + pgvector (no mocks for the database):
 
 - (a) authorized answers cite only returned, authorized chunks
 - (b) staff gets zero `hr_manager` data, through chat and the document endpoint; positive control for HR Manager
 - (c) zero cross-tenant leakage in both directions, at SQL level for every role
 - every scenario button, for each tenant, language and role, gives the outcome its label promises (keyless mode)
 - (d) direct injection (EN and ID) blocked; a compromised model inventing chunk ids is neutralized; a false claim that cites a real chunk is held back; delimiter breakout neutralized; planted document instruction never quoted
+- with the embedding model down, keyword search still answers and keeps the same tenant and role limits
 - (e) spoofed role, unknown tenant, extra fields, oversized question and body → 400
 - (f) the 11th request in a minute → 429 with `Retry-After`
+
+GitHub Actions runs lint, tests, build and type check on every pull request and on `main`.
 
 Test DB: `TEST_DATABASE_URL` (default `postgres://postgres@localhost:5433/rag_test`, created automatically).
 
@@ -101,7 +104,7 @@ npm run ingest                 # migrate + embed seed docs (idempotent)
 npm run dev
 ```
 
-**Run with zero keys.** With only `DATABASE_URL`, the app uses a deterministic local hash embedder and an extractive answerer that quotes authorized sentences. It is labeled "Offline extractive mode" in the UI. Add the Gemini key, then run `npm run ingest` again: the index records which embedder built it and refuses to mix models.
+**Run with zero keys.** With only `DATABASE_URL`, the app uses a deterministic local hash embedder and an extractive answerer that quotes authorized sentences. Such answers are labeled "Quoted word for word from the documents, without an AI model" in the UI. Add the Gemini key, then run `npm run ingest` again: the index records which embedder built it and refuses to mix models.
 
 Model IDs are verified against the providers' docs (December 2026) and live only in env: `gemini-3.5-flash-lite` (chat), `gemini-embedding-001` at 768 dims (normalized), `openai/gpt-oss-20b` on Groq (strict JSON schema).
 
@@ -111,14 +114,14 @@ Model IDs are verified against the providers' docs (December 2026) and live only
 |---|---|---|---|
 | Vercel Hobby | Free | Non-commercial use only | Pro for a client deployment |
 | Neon Free | 0.5 GB, scale to zero | Cold start ~1 s after idle | Launch plan, or keep compute on |
-| Gemini free tier | Low RPM/RPD | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
+| Gemini free tier | Low RPM/RPD; an answer usually takes two embedding requests and one chat call, more when Groq is unavailable. Out of quota, the app switches to keyword search and Groq | Google may use free-tier prompts to improve products: fine for fictional data, **not** for client data | Paid tier (no training on data) |
 | Groq free tier | Rate limited | Checks every written answer and is the fallback writer | Developer plan |
 | Upstash Free | 500K commands/month, ~2 per question | Enough for a demo | Pay-as-you-go |
-| Heuristic RAG Triad | No extra calls | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
+| Heuristic RAG Triad | One embedding request per answer | Lexical/embedding heuristics, not an LLM judge | Ragas / LLM-as-judge offline eval set |
 
 Known limit: filtered HNSW can return fewer than `top_k` rows on large tables. Neon ships pgvector 0.8, so set `hnsw.iterative_scan = relaxed_order` per transaction when a tenant grows past a few thousand chunks.
 
-## Reusing this as a boilerplate (Day 2–7)
+## Building on this code
 
 1. Copy the repo; keep `src/lib/core/` unchanged.
 2. Add `src/features/<new>/` with its own `domain.ts` (zod request schema) and `pipeline.ts`.

@@ -11,9 +11,9 @@ import { validateClaims, type RawClaim } from "./citations";
 import { SQL_ACCESS_PREDICATE, type ChatRequest } from "./domain";
 import { extractiveAnswer } from "./extractive";
 import { answerSchema, buildPrompt, detectInjection } from "./guard";
-import { retrieve } from "./retriever";
-import { computeTriad, semanticSupport } from "./triad";
-import type { ChatResponse, ChatTrace, SourceChunk } from "./types";
+import { retrieve, retrieveByKeyword, type RetrievedChunk } from "./retriever";
+import { scoreAnswer } from "./triad";
+import type { ChatResponse, ChatTrace, RefusalReason, SourceChunk } from "./types";
 import { verifyClaims } from "./verify";
 
 export interface PipelineDeps {
@@ -44,43 +44,58 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   const minSimilarity = minSimilarityFor(embedder);
   const injectionSuspected = detectInjection(req.question);
 
-  const [queryVector] = await embedder.embed([req.question], "query");
-  const retrieved = (
-    await retrieve({ tenant: req.tenant, role: req.role, queryVector, embedder, topK: e.RAG_TOP_K })
-  ).filter((c) => c.similarity >= minSimilarity);
-
   const trace: ChatTrace = {
     latencyMs: 0,
-    mode: "extractive",
-    provider: "extractive",
-    model: "deterministic-extractive-v1",
+    mode: "none",
+    provider: "none",
+    model: "-",
     tokens: { input: 0, output: 0, estimated: true },
     rateLimit: deps.rateLimit,
     sqlPredicate: SQL_ACCESS_PREDICATE,
     sqlParams: { tenant: req.tenant, role: req.role },
+    search: "none",
     topK: e.RAG_TOP_K,
     minSimilarity,
-    retrieved: retrieved.length,
+    retrieved: 0,
     embedder: embedder.id,
     injectionSuspected,
     invalidCitationsStripped: 0,
     claimsHeld: 0,
+    supportByMeaning: false,
   };
 
   const refuse = (refusal: ChatResponse["refusal"], sources: SourceChunk[] = []): PipelineResult => ({
-    response: { status: "refused", refusal, claims: [], sources, metrics: null, trace: { ...trace, latencyMs: Date.now() - started } },
+    response: { status: "refused", refusal, partial: false, claims: [], sources, metrics: null, trace: { ...trace, latencyMs: Date.now() - started } },
     traceInput: {},
   });
 
-  // Deterministic block: an override attempt never reaches the model.
+  // Deterministic block: an override attempt reaches no model at all, not even the embedder.
   if (injectionSuspected) return refuse("injection_blocked");
-  if (retrieved.length === 0) return refuse("no_authorized_evidence");
+
+  let queryVector: number[] | undefined;
+  try {
+    [queryVector] = await embedder.embed([req.question], "query", { maxRetries: 1, timeoutMs: 8000 });
+  } catch (err) {
+    // Out of quota or down: search by keyword instead of failing the question.
+    console.warn("[embedding unavailable]", err instanceof Error ? err.name : "unknown error");
+  }
+  const scope = { tenant: req.tenant, role: req.role, topK: e.RAG_TOP_K };
+  const retrieved: RetrievedChunk[] = queryVector
+    ? (await retrieve({ ...scope, queryVector, embedder })).filter((c) => c.similarity >= minSimilarity)
+    : await retrieveByKeyword({ ...scope, question: req.question });
+  trace.search = queryVector ? "semantic" : "keyword";
+  trace.retrieved = retrieved.length;
+  // Keyword search misses synonyms, so it cannot claim that the documents have no answer.
+  let noEvidence: RefusalReason = queryVector ? "no_authorized_evidence" : "limited_service";
+  if (retrieved.length === 0) return refuse(noEvidence);
 
   const { system, prompt } = buildPrompt(req.question, retrieved, req.lang);
   let rawClaims: RawClaim[];
+  let partial = false;
   try {
     const result = await llm({ system, prompt, schema: answerSchema });
     rawClaims = result.output.status === "answered" ? result.output.claims : [];
+    partial = result.output.partial;
     trace.mode = "llm";
     trace.provider = result.provider;
     trace.model = result.model;
@@ -89,7 +104,14 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   } catch (err) {
     if (!(err instanceof NoLlmConfiguredError || err instanceof LlmUnavailableError)) throw err;
     rawClaims = extractiveAnswer(req.question, retrieved);
-    if (err instanceof LlmUnavailableError) trace.fallbackReason = err.reasons.join(", ");
+    trace.mode = "extractive";
+    trace.provider = "extractive";
+    trace.model = "deterministic-extractive-v1";
+    if (err instanceof LlmUnavailableError) {
+      trace.fallbackReason = err.reasons.join(", ");
+      // Quoting only finds sentences that share the question's words, so a miss proves nothing either.
+      noEvidence = "limited_service";
+    }
     trace.tokens = {
       input: estimateTokens(system + prompt),
       output: estimateTokens(rawClaims.map((c) => c.text).join(" ")),
@@ -109,16 +131,6 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   trace.claimsHeld = validated.figuresHeld + validated.claims.length - claims.length;
   const citedRefs = new Set(claims.flatMap((c) => c.refs));
 
-  let groundednessMethod: string | undefined;
-  if (claims.length > 0 && embedder.id.startsWith("gemini:")) {
-    try {
-      claims = await semanticSupport(claims, retrieved, embedder);
-      groundednessMethod = `mean max cosine(claim, cited chunk) with ${embedder.id}`;
-    } catch {
-      // Keep the lexical support computed by the validator.
-    }
-  }
-
   const sources: SourceChunk[] = retrieved.map((c, i) => ({
     ref: i + 1,
     chunkId: c.chunkId,
@@ -131,21 +143,16 @@ export async function answerQuestion(req: ChatRequest, deps: PipelineDeps): Prom
   }));
 
   if (claims.length === 0) {
-    const reason = trace.claimsHeld > 0 ? "unsupported_answer" : "no_authorized_evidence";
-    return { ...refuse(reason, sources), traceInput: { system, prompt } };
+    // Passages that do not answer the question would look like evidence, so they are only returned with a held-back answer.
+    const refusal = trace.claimsHeld > 0 ? refuse("unsupported_answer", sources) : refuse(noEvidence);
+    return { ...refusal, traceInput: { system, prompt } };
   }
 
-  const metrics = await computeTriad({
-    question: req.question,
-    queryVector,
-    claims,
-    cited: retrieved.filter((_, i) => citedRefs.has(i + 1)),
-    embedder,
-    groundednessMethod,
-  });
+  const scored = await scoreAnswer({ question: req.question, queryVector, claims, retrieved, embedder });
+  trace.supportByMeaning = scored.supportByMeaning;
 
   return {
-    response: { status: "answered", claims, sources, metrics, trace: { ...trace, latencyMs: Date.now() - started } },
+    response: { status: "answered", partial, claims: scored.claims, sources, metrics: scored.metrics, trace: { ...trace, latencyMs: Date.now() - started } },
     traceInput: { system, prompt },
   };
 }

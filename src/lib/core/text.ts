@@ -81,15 +81,15 @@ function stem(token: string): string {
   return token;
 }
 
-/** Content terms: lowercased, accent-free, stopwords removed, lightly stemmed. */
-export function contentTerms(text: string, opts: { translate?: boolean } = {}): string[] {
+/** Content terms: lowercased, accent-free, stopwords removed, lightly stemmed unless `stem` is false. */
+export function contentTerms(text: string, opts: { translate?: boolean; stem?: boolean } = {}): string[] {
   const raw = normalize(text).match(/[a-z0-9][a-z0-9-]*/g) ?? [];
   const out: string[] = [];
   for (const t of raw) {
     const word = opts.translate && ID_GLOSSARY[t] ? ID_GLOSSARY[t] : t;
     for (const part of word.split("-")) {
       if (part.length < 2 || STOPWORDS.has(part)) continue;
-      out.push(stem(part));
+      out.push(opts.stem === false ? part : stem(part));
     }
   }
   return out;

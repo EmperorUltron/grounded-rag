@@ -63,7 +63,7 @@ export function failureReason(err: unknown): string {
  */
 export const generateStructured: StructuredGenerator = async <T,>(req: StructuredRequest<T>) => {
   const e = env();
-  const attempts: { provider: ProviderName; model: string; run: () => ReturnType<typeof generateText> }[] = [];
+  const attempts: { provider: ProviderName; model: string; run: (maxRetries: number) => ReturnType<typeof generateText> }[] = [];
   const common = {
     system: req.system,
     prompt: req.prompt,
@@ -77,11 +77,11 @@ export const generateStructured: StructuredGenerator = async <T,>(req: Structure
     attempts.push({
       provider: "gemini",
       model: e.GEMINI_MODEL,
-      run: () =>
+      run: (maxRetries) =>
         generateText({
           ...common,
           model: google(e.GEMINI_MODEL),
-          maxRetries: 0,
+          maxRetries,
           abortSignal: AbortSignal.timeout(e.LLM_TIMEOUT_MS),
           providerOptions: /^gemini-[3-9]/.test(e.GEMINI_MODEL)
             ? { google: { thinkingConfig: { thinkingLevel: e.GEMINI_THINKING_LEVEL } } }
@@ -94,16 +94,17 @@ export const generateStructured: StructuredGenerator = async <T,>(req: Structure
     attempts.push({
       provider: "groq",
       model: e.GROQ_MODEL,
-      run: () => generateText({ ...common, model: groq(e.GROQ_MODEL), maxRetries: 1, abortSignal: AbortSignal.timeout(e.LLM_TIMEOUT_MS) }),
+      run: (maxRetries) => generateText({ ...common, model: groq(e.GROQ_MODEL), maxRetries, abortSignal: AbortSignal.timeout(e.LLM_TIMEOUT_MS) }),
     });
   }
   if (attempts.length === 0) throw new NoLlmConfiguredError();
   if (req.prefer) attempts.sort((a, b) => Number(b.provider === req.prefer) - Number(a.provider === req.prefer));
 
   const reasons: string[] = [];
-  for (const attempt of attempts) {
+  for (const [i, attempt] of attempts.entries()) {
     try {
-      const result = await attempt.run();
+      // Switching provider is faster than waiting out a rate limit, so only the last one retries.
+      const result = await attempt.run(i === attempts.length - 1 ? 1 : 0);
       return {
         output: result.output as T,
         provider: attempt.provider,

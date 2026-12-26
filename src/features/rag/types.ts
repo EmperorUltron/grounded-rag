@@ -19,7 +19,7 @@ export interface Claim {
   verified: boolean;
 }
 
-export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer";
+export type RefusalReason = "no_authorized_evidence" | "injection_blocked" | "unsupported_answer" | "limited_service";
 
 export interface Metric {
   value: number;
@@ -34,14 +34,17 @@ export interface TriadMetrics {
 
 export interface ChatTrace {
   latencyMs: number;
-  mode: "llm" | "extractive";
-  provider: "gemini" | "groq" | "extractive";
+  /** "none" when the question was refused before any answer was written. */
+  mode: "llm" | "extractive" | "none";
+  provider: "gemini" | "groq" | "extractive" | "none";
   model: string;
   fallbackReason?: string;
   tokens: { input: number; output: number; estimated: boolean };
   rateLimit: { limit: number; remaining: number; backend: "upstash" | "memory" };
   sqlPredicate: string;
   sqlParams: { tenant: string; role: string };
+  /** "keyword" when the embedding model was unavailable; "none" when a blocked question was never searched. */
+  search: "semantic" | "keyword" | "none";
   topK: number;
   minSimilarity: number;
   retrieved: number;
@@ -50,6 +53,8 @@ export interface ChatTrace {
   invalidCitationsStripped: number;
   /** Claims not shown because their cited chunks do not back them up. */
   claimsHeld: number;
+  /** Claim support was scored with embeddings; false when it is only a count of shared words. */
+  supportByMeaning: boolean;
   /** Provider and model that checked the claims; unset when no check ran. */
   checkedBy?: string;
 }
@@ -57,6 +62,8 @@ export interface ChatTrace {
 export interface ChatResponse {
   status: "answered" | "refused";
   refusal?: RefusalReason;
+  /** The documents answer only part of the question. */
+  partial: boolean;
   claims: Claim[];
   sources: SourceChunk[];
   metrics: TriadMetrics | null;

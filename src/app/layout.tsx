@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Grounded RAG: multi-tenant answers with citations",
+  title: "Staff Policy Assistant demo: answers from your own policies",
   description:
-    "Demo of a grounded enterprise RAG assistant: tenant and role isolation in SQL, cited answers, RAG Triad metrics and OWASP LLM Top 10 guardrails.",
+    "Staff ask a question and get an answer from their own company policies, with the source shown. Managers-only documents stay hidden from staff. Fictional companies, no login needed.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
